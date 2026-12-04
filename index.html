@@ -87,7 +87,7 @@
   </style>
 </head>
 <body class="min-h-screen bg-warmBg text-inkPrimary flex flex-col">
-
+  
   <!-- 主導覽列 -->
   <header class="w-full bg-[#FAF9F6] border-b border-subtleBorder sticky top-0 z-30">
     <div class="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
@@ -2279,6 +2279,25 @@
       if (!state.quiz || state.quiz.submitted) return;
       state.quiz.answers[questionId] = optionKey;
       renderApp();
+
+      // 若非最後一題，短暫顯示選取狀態後自動跳至下一題
+      if (state.quiz.autoAdvanceTimer) {
+        clearTimeout(state.quiz.autoAdvanceTimer);
+      }
+      if (state.quiz.currentIndex < state.quiz.questions.length - 1) {
+        const currentIdx = state.quiz.currentIndex;
+        state.quiz.autoAdvanceTimer = setTimeout(() => {
+          if (
+            state.quiz &&
+            !state.quiz.submitted &&
+            state.quiz.currentIndex === currentIdx &&
+            state.quiz.currentIndex < state.quiz.questions.length - 1
+          ) {
+            state.quiz.currentIndex++;
+            renderApp();
+          }
+        }, 250);
+      }
     }
 
     function jumpQuizQuestion(index) {
@@ -2544,25 +2563,6 @@
               ${explanationBlockHtml}
 
               <div class="pt-4 border-t border-subtleBorder flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    ${qz.currentIndex === 0 ? 'disabled' : ''}
-                    onclick="jumpQuizQuestion(${qz.currentIndex - 1})"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    上一題
-                  </button>
-                  <button
-                    type="button"
-                    ${qz.currentIndex === qz.questions.length - 1 ? 'disabled' : ''}
-                    onclick="jumpQuizQuestion(${qz.currentIndex + 1})"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    下一題
-                  </button>
-                </div>
-
                 ${
                   !qz.submitted
                     ? `
@@ -2584,6 +2584,25 @@
                   </button>
                 `
                 }
+
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    ${qz.currentIndex === 0 ? 'disabled' : ''}
+                    onclick="jumpQuizQuestion(${qz.currentIndex - 1})"
+                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    上一題
+                  </button>
+                  <button
+                    type="button"
+                    ${qz.currentIndex === qz.questions.length - 1 ? 'disabled' : ''}
+                    onclick="jumpQuizQuestion(${qz.currentIndex + 1})"
+                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    下一題
+                  </button>
+                </div>
               </div>
             </div>
           </section>
