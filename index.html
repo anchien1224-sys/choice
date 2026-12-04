@@ -748,10 +748,105 @@
           }
         }
       } catch (err) {
-        if (err && err.code === 'permission-denied') {
-          console.warn('雲端共用題庫尚未開放讀取權限（請至 Firebase Console > Firestore > Rules 發布規則），目前使用本機題庫。');
-        } else {
-          console.error('從雲端讀取共用題庫失敗：', err);
+        console.error('從雲端讀取共用題庫失敗：', err);
+      }
+    }
+
+    // 雲端共用題庫：老師端新增、刪除或匯入題目時自動上傳同步
+    window.syncQuestionsToCloud = async function (questionsList) {
+      try {
+        const bankRef = doc(db, 'shared_question_bank', 'questions');
+        await setDoc(bankRef, {
+          items: Array.isArray(questionsList) ? questionsList : [],
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error('同步共用題庫至雲端失敗：', err);
+        if (typeof window.showToast === 'function') {
+          window.showToast('雲端題庫同步失敗，請確認網路或 Firestore 權限', 'error');
+        }
+      }
+    };
+
+    loadSharedQuestionsFromCloud();
+
+    window.handleGoogleSignIn = async function () {
+      try {
+        const result = await signInWithPopup(auth, googleProvider);
+        if (result && result.user && typeof window.showToast === 'function') {
+          window.showToast(`歡迎 ${result.user.displayName || '使用者'}，已啟用雲端同步`);
+        }
+      } catch (err) {
+        console.error('Google 登入失敗：', err);
+        if (typeof window.showToast === 'function') {
+          window.showToast('Google 登入未完成或被取消', 'error');
+        }
+      }
+    };
+
+    window.handleGoogleSignOut = async function () {
+      try {
+        await signOut(auth);
+        if (typeof window.showToast === 'function') {
+          window.showToast('已登出 Google 帳號');
+        }
+      } catch (err) {
+        console.error('登出失敗：', err);
+      }
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      currentCloudUser = user || null;
+      updateAuthUI(currentCloudUser);
+      if (currentCloudUser) {
+        await syncUserDataFromCloud(currentCloudUser);
+      }
+    });
+  </script>
+
+  <script>
+    /* =========================================================================
+       1. 系統設定、權限判斷（老師端 / 學生端）、儲存鍵與科目定義
+       ========================================================================= */
+    const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
+
+    const STORAGE_KEYS = {
+      QUESTIONS: 'quiz_system_questions_v1',
+      HISTORY: 'quiz_system_history_v1',
+      MISTAKES: 'quiz_system_mistakes_v1',
+    };
+    window.STORAGE_KEYS = STORAGE_KEYS;
+
+    function applyRolePermissionsUI() {
+      const addBtn = document.getElementById('addQuestionBtn');
+      const adminTotalBtn = document.getElementById('totalQuestionsBtnAdmin');
+      const studentTotalBadge = document.getElementById('totalQuestionsBadgeStudent');
+
+      if (IS_ADMIN) {
+        if (addBtn) {
+          addBtn.classList.remove('hidden');
+          addBtn.classList.add('inline-flex');
+        }
+        if (adminTotalBtn) {
+          adminTotalBtn.classList.remove('hidden');
+          adminTotalBtn.classList.add('sm:inline-flex');
+        }
+        if (studentTotalBadge) {
+          studentTotalBadge.classList.add('hidden');
+          studentTotalBadge.classList.remove('sm:inline-flex');
+        }
+      } else {
+        if (addBtn) {
+          addBtn.classList.add('hidden');
+          addBtn.classList.remove('inline-flex');
+        }
+        if (adminTotalBtn) {
+          adminTotalBtn.classList.add('hidden');
+          adminTotalBtn.classList.remove('sm:inline-flex');
+        }
+        if (studentTotalBadge) {
+          studentTotalBadge.classList.remove('hidden');
+          studentTotalBadge.classList.add('sm:inline-flex');
         }
       }
     }
@@ -1475,48 +1570,6 @@
     /* =========================================================================
        3. 狀態管理、錯題簿邏輯、History API 與 localStorage/雲端持久化
        ========================================================================= */
-    const STORAGE_KEYS = {
-      QUESTIONS: 'exam_quiz_questions_v1',
-      HISTORY: 'exam_quiz_history_v1',
-      MISTAKES: 'exam_quiz_mistakes_v1',
-    };
-    window.STORAGE_KEYS = STORAGE_KEYS;
-
-    const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
-
-    function applyRolePermissionsUI() {
-      const adminBankBtn = document.getElementById('totalQuestionsBtnAdmin');
-      const studentBadge = document.getElementById('totalQuestionsBadgeStudent');
-      const addQBtn = document.getElementById('addQuestionBtn');
-
-      if (IS_ADMIN) {
-        if (adminBankBtn) {
-          adminBankBtn.classList.remove('hidden');
-          adminBankBtn.classList.add('inline-flex');
-        }
-        if (studentBadge) {
-          studentBadge.classList.add('hidden');
-          studentBadge.classList.remove('sm:inline-flex');
-        }
-        if (addQBtn) {
-          addQBtn.classList.remove('hidden');
-          addQBtn.classList.add('inline-flex');
-        }
-      } else {
-        if (adminBankBtn) {
-          adminBankBtn.classList.add('hidden');
-          adminBankBtn.classList.remove('inline-flex');
-        }
-        if (studentBadge) {
-          studentBadge.classList.add('hidden', 'sm:inline-flex');
-        }
-        if (addQBtn) {
-          addQBtn.classList.add('hidden');
-          addQBtn.classList.remove('inline-flex');
-        }
-      }
-    }
-
     const state = {
       view: 'home', // 'home' | 'subject' | 'quiz' | 'mistakes'
       selectedSubjectId: 'civics_law',
