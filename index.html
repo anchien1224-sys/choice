@@ -734,83 +734,24 @@
       }
     };
 
-    window.handleGoogleSignIn = async function () {
+    // 雲端共用題庫：學生端與老師端開啟網頁時自動讀取最新題庫
+    async function loadSharedQuestionsFromCloud() {
+      if (!window.state) return;
       try {
-        const result = await signInWithPopup(auth, googleProvider);
-        if (result && result.user && typeof window.showToast === 'function') {
-          window.showToast(`歡迎 ${result.user.displayName || '使用者'}，已啟用雲端同步`);
+        const bankRef = doc(db, 'shared_question_bank', 'questions');
+        const bankSnap = await getDoc(bankRef);
+        if (bankSnap.exists() && Array.isArray(bankSnap.data()?.items)) {
+          window.state.questions = bankSnap.data().items;
+          localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
+          if (typeof window.renderApp === 'function') {
+            window.renderApp();
+          }
         }
       } catch (err) {
-        console.error('Google 登入失敗：', err);
-        if (typeof window.showToast === 'function') {
-          window.showToast('Google 登入未完成或被取消', 'error');
-        }
-      }
-    };
-
-    window.handleGoogleSignOut = async function () {
-      try {
-        await signOut(auth);
-        if (typeof window.showToast === 'function') {
-          window.showToast('已登出 Google 帳號');
-        }
-      } catch (err) {
-        console.error('登出失敗：', err);
-      }
-    };
-
-    onAuthStateChanged(auth, async (user) => {
-      currentCloudUser = user || null;
-      updateAuthUI(currentCloudUser);
-      if (currentCloudUser) {
-        await syncUserDataFromCloud(currentCloudUser);
-      }
-    });
-  </script>
-
-  <script>
-    /* =========================================================================
-       1. 系統設定、權限判斷（老師端 / 學生端）、儲存鍵與科目定義
-       ========================================================================= */
-    const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
-
-    const STORAGE_KEYS = {
-      QUESTIONS: 'quiz_system_questions_v1',
-      HISTORY: 'quiz_system_history_v1',
-      MISTAKES: 'quiz_system_mistakes_v1',
-    };
-    window.STORAGE_KEYS = STORAGE_KEYS;
-
-    function applyRolePermissionsUI() {
-      const addBtn = document.getElementById('addQuestionBtn');
-      const adminTotalBtn = document.getElementById('totalQuestionsBtnAdmin');
-      const studentTotalBadge = document.getElementById('totalQuestionsBadgeStudent');
-
-      if (IS_ADMIN) {
-        if (addBtn) {
-          addBtn.classList.remove('hidden');
-          addBtn.classList.add('inline-flex');
-        }
-        if (adminTotalBtn) {
-          adminTotalBtn.classList.remove('hidden');
-          adminTotalBtn.classList.add('sm:inline-flex');
-        }
-        if (studentTotalBadge) {
-          studentTotalBadge.classList.add('hidden');
-          studentTotalBadge.classList.remove('sm:inline-flex');
-        }
-      } else {
-        if (addBtn) {
-          addBtn.classList.add('hidden');
-          addBtn.classList.remove('inline-flex');
-        }
-        if (adminTotalBtn) {
-          adminTotalBtn.classList.add('hidden');
-          adminTotalBtn.classList.remove('sm:inline-flex');
-        }
-        if (studentTotalBadge) {
-          studentTotalBadge.classList.remove('hidden');
-          studentTotalBadge.classList.add('sm:inline-flex');
+        if (err && err.code === 'permission-denied') {
+          console.warn('雲端共用題庫尚未開放讀取權限（請至 Firebase Console > Firestore > Rules 發布規則），目前使用本機題庫。');
+        } else {
+          console.error('從雲端讀取共用題庫失敗：', err);
         }
       }
     }
@@ -1534,6 +1475,48 @@
     /* =========================================================================
        3. 狀態管理、錯題簿邏輯、History API 與 localStorage/雲端持久化
        ========================================================================= */
+    const STORAGE_KEYS = {
+      QUESTIONS: 'exam_quiz_questions_v1',
+      HISTORY: 'exam_quiz_history_v1',
+      MISTAKES: 'exam_quiz_mistakes_v1',
+    };
+    window.STORAGE_KEYS = STORAGE_KEYS;
+
+    const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
+
+    function applyRolePermissionsUI() {
+      const adminBankBtn = document.getElementById('totalQuestionsBtnAdmin');
+      const studentBadge = document.getElementById('totalQuestionsBadgeStudent');
+      const addQBtn = document.getElementById('addQuestionBtn');
+
+      if (IS_ADMIN) {
+        if (adminBankBtn) {
+          adminBankBtn.classList.remove('hidden');
+          adminBankBtn.classList.add('inline-flex');
+        }
+        if (studentBadge) {
+          studentBadge.classList.add('hidden');
+          studentBadge.classList.remove('sm:inline-flex');
+        }
+        if (addQBtn) {
+          addQBtn.classList.remove('hidden');
+          addQBtn.classList.add('inline-flex');
+        }
+      } else {
+        if (adminBankBtn) {
+          adminBankBtn.classList.add('hidden');
+          adminBankBtn.classList.remove('inline-flex');
+        }
+        if (studentBadge) {
+          studentBadge.classList.add('hidden', 'sm:inline-flex');
+        }
+        if (addQBtn) {
+          addQBtn.classList.add('hidden');
+          addQBtn.classList.remove('inline-flex');
+        }
+      }
+    }
+
     const state = {
       view: 'home', // 'home' | 'subject' | 'quiz' | 'mistakes'
       selectedSubjectId: 'civics_law',
@@ -1586,7 +1569,7 @@
         const toAdd = presetList.filter((q) => !existingIds.has(q.id));
         if (toAdd.length > 0) {
           state.questions = [...state.questions, ...toAdd];
-          saveQuestions();
+          saveQuestions(false);
         }
       } catch (err) {
         console.error('讀取題庫失敗，改用預設題庫：', err);
@@ -1620,12 +1603,15 @@
       }
     }
 
-    function saveQuestions() {
+    function saveQuestions(syncToCloud = true) {
       try {
         localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(state.questions));
       } catch (err) {
         console.error('儲存題庫失敗：', err);
         showToast('儲存題庫時發生空間或權限限制', 'error');
+      }
+      if (syncToCloud && IS_ADMIN && typeof window.syncQuestionsToCloud === 'function') {
+        window.syncQuestionsToCloud(state.questions);
       }
     }
 
@@ -2258,27 +2244,45 @@
       }
 
       state.quiz = {
-        subjectId: subjectId || 'all',
-        subjectTitle: subjectId && subjectId !== 'all' ? getSubjectById(subjectId).title : '綜合錯題重練',
+        subjectId: subjectId === 'all' ? (pool[0]?.subject || 'civics_law') : subjectId,
+        subjectTitle: isMistakeDrill ? '錯題重練' : getSubjectById(subjectId).title,
+        mode,
         modeTitle,
-        questions: pool,
-        currentIndex: 0,
-        answers: {},
-        submitted: false,
-        score: 0,
-        correctCount: 0,
         isMistakeDrill,
+        questions: pool,
+        answers: {},
+        currentIndex: 0,
+        submitted: false,
+        correctCount: 0,
+        score: 0,
       };
       state.view = 'quiz';
-      pushViewHistory('quiz', { selectedSubjectId: state.selectedSubjectId });
+      pushViewHistory('quiz', { selectedSubjectId: state.quiz.subjectId });
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+
+    let autoNextTimer = null;
 
     function selectQuizOption(questionId, optionKey) {
       if (!state.quiz || state.quiz.submitted) return;
       state.quiz.answers[questionId] = optionKey;
       renderApp();
+
+      if (autoNextTimer) {
+        clearTimeout(autoNextTimer);
+        autoNextTimer = null;
+      }
+
+      if (state.quiz.currentIndex < state.quiz.questions.length - 1) {
+        autoNextTimer = setTimeout(() => {
+          if (state.quiz && !state.quiz.submitted && state.quiz.currentIndex < state.quiz.questions.length - 1) {
+            state.quiz.currentIndex += 1;
+            renderApp();
+          }
+          autoNextTimer = null;
+        }, 200);
+      }
     }
 
     function jumpQuizQuestion(index) {
@@ -2544,25 +2548,6 @@
               ${explanationBlockHtml}
 
               <div class="pt-4 border-t border-subtleBorder flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    ${qz.currentIndex === 0 ? 'disabled' : ''}
-                    onclick="jumpQuizQuestion(${qz.currentIndex - 1})"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    上一題
-                  </button>
-                  <button
-                    type="button"
-                    ${qz.currentIndex === qz.questions.length - 1 ? 'disabled' : ''}
-                    onclick="jumpQuizQuestion(${qz.currentIndex + 1})"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    下一題
-                  </button>
-                </div>
-
                 ${
                   !qz.submitted
                     ? `
@@ -2584,6 +2569,25 @@
                   </button>
                 `
                 }
+
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    ${qz.currentIndex === 0 ? 'disabled' : ''}
+                    onclick="jumpQuizQuestion(${qz.currentIndex - 1})"
+                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    上一題
+                  </button>
+                  <button
+                    type="button"
+                    ${qz.currentIndex === qz.questions.length - 1 ? 'disabled' : ''}
+                    onclick="jumpQuizQuestion(${qz.currentIndex + 1})"
+                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    下一題
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -2624,6 +2628,153 @@
       });
     }
 
+    const GEMINI_API_KEY_STORAGE = 'gemini_api_key';
+    const aiGeneratingIds = {};
+    const aiAutoRequestedIds = {};
+
+    function stripMarkdownSymbols(text) {
+      if (!text) return '';
+      return String(text)
+        .replace(/```[\s\S]*?```/g, (block) =>
+          block.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '')
+        )
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/\*([^*\n]+)\*/g, '$1')
+        .replace(/_([^_\n]+)_/g, '$1')
+        .replace(/^\s*[-*+]\s+/gm, '・')
+        .replace(/^\s*\d+\.\s+/gm, '')
+        .replace(/^>\s?/gm, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    }
+
+    function getGeminiApiKey() {
+      let key = (localStorage.getItem(GEMINI_API_KEY_STORAGE) || '').trim();
+      if (!key) {
+        const input = window.prompt('請輸入 Gemini API Key（將儲存於本機瀏覽器）：');
+        if (input && input.trim()) {
+          key = input.trim();
+          localStorage.setItem(GEMINI_API_KEY_STORAGE, key);
+        }
+      }
+      return key;
+    }
+
+    function findMistakeTarget(questionId) {
+      const mistakeEntry = state.mistakes.find((item) => item.questionId === questionId) || null;
+      const bankQuestion = state.questions.find((item) => item.id === questionId) || null;
+      const snap = (mistakeEntry && mistakeEntry.snapshot) || bankQuestion || {};
+      const subj = getSubjectById((mistakeEntry && mistakeEntry.subject) || snap.subject || state.selectedSubjectId);
+      return { mistakeEntry, bankQuestion, snap, subj };
+    }
+
+    function buildMistakePrompt(snap, mistakeEntry, subjTitle) {
+      const opts = snap.options || {};
+      const optionsText = ['A', 'B', 'C', 'D']
+        .filter((k) => opts[k] !== undefined)
+        .map((k) => `(${k}) ${opts[k]}`)
+        .join('\n');
+
+      const wrongInfo = mistakeEntry && mistakeEntry.lastWrongAnswer
+        ? `考生上次錯選：${mistakeEntry.lastWrongAnswer}`
+        : '';
+
+      return [
+        `你是一位擅長用白話把難題講清楚的台灣家教老師，請用淺顯易懂、像在跟同學聊天一樣的台灣繁體中文（正體中文）解說這道錯題。`,
+        `【重要規定】全程務必百分之百使用繁體中文（正體中文），絕對禁止出現任何簡體字。`,
+        `請直接輸出純文字，不要使用任何 Markdown 符號（如 #、*、**、-、反引號等）。`,
+        `科目：${subjTitle}`,
+        `題目：${snap.prompt || ''}`,
+        optionsText ? `選項：\n${optionsText}` : '',
+        `正確答案：${snap.answer || ''}`,
+        wrongInfo,
+        `請依以下方式白話講解：`,
+        `1. 一句話講重點：先用最直白的話說出這題在考什麼觀念或法條/算式。`,
+        `2. 為什麼選它：用生活化的例子或白話拆解正確答案的理由。`,
+        `3. 其他選項為什麼不行：簡單點出其他選項錯在哪裡，或為什麼容易踩坑。`,
+        `4. 下次不會再錯的小撇步：給一句好記的口訣或判斷技巧。`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+
+    async function autoGenerateMistakeExplanation(questionId) {
+      if (aiGeneratingIds[questionId]) return;
+
+      const { mistakeEntry, bankQuestion, snap, subj } = findMistakeTarget(questionId);
+      if (!snap || !snap.prompt) return;
+      if (snap.explanation && snap.explanation.trim()) return;
+
+      const apiKey = getGeminiApiKey();
+      if (!apiKey) {
+        delete aiAutoRequestedIds[questionId];
+        return;
+      }
+
+      aiGeneratingIds[questionId] = true;
+      renderApp();
+
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [{ text: buildMistakePrompt(snap, mistakeEntry, subj.title) }],
+              },
+            ],
+          }),
+        });
+
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData?.error?.message || `HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        const rawText =
+          data?.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text || '')
+            .join('\n') || '';
+
+        const cleanExplanation = stripMarkdownSymbols(rawText);
+        if (!cleanExplanation) {
+          throw new Error('AI 未回傳有效解析內容');
+        }
+
+        if (mistakeEntry) {
+          mistakeEntry.snapshot = {
+            ...(mistakeEntry.snapshot || {}),
+            explanation: cleanExplanation,
+          };
+          saveMistakes();
+        }
+        if (bankQuestion) {
+          bankQuestion.explanation = cleanExplanation;
+          saveQuestions();
+        }
+        if (state.quiz && Array.isArray(state.quiz.questions)) {
+          const quizQ = state.quiz.questions.find((item) => item.id === questionId);
+          if (quizQ) quizQ.explanation = cleanExplanation;
+        }
+
+        delete aiGeneratingIds[questionId];
+        renderApp();
+      } catch (err) {
+        console.error('自動 AI 解析失敗：', err);
+        delete aiGeneratingIds[questionId];
+        delete aiAutoRequestedIds[questionId];
+        renderApp();
+        showToast(`AI 解析失敗：${err.message || '請檢查網路或 API Key'}`, 'error');
+      }
+    }
+
     function renderMistakeBookView() {
       const f = state.mistakeFilters;
       const unmasteredTotal = getUnmasteredMistakeCount();
@@ -2653,6 +2804,11 @@
                 const subj = getSubjectById(m.subject || snap.subject);
                 const isMcq = (m.type || snap.type) === 'mcq';
                 const isOpen = !!f.openIds[m.questionId];
+
+                if (isOpen && (!snap.explanation || !snap.explanation.trim()) && !aiAutoRequestedIds[m.questionId]) {
+  aiAutoRequestedIds[m.questionId] = true;
+  queueMicrotask(() => autoGenerateMistakeExplanation(m.questionId));
+}
 
                 let optionsPreviewHtml = '';
                 if (isMcq && snap.options) {
@@ -2766,7 +2922,9 @@
                             ${
                               state.editingExplanationIds[m.questionId]
                                 ? renderExplanationEditorHtml(m.questionId, snap.explanation || '')
-                                : renderExplanationViewerHtml(snap.explanation, snap.explanationImage, '目前尚無參考解析。')
+                                : aiGeneratingIds[m.questionId]
+                                  ? `<div class="text-sm sm:text-base text-morandiSlate leading-relaxed">AI 正在自動產生解析中...</div>`
+                                  : renderExplanationViewerHtml(snap.explanation, snap.explanationImage, '目前尚無參考解析。')
                             }
                           </div>
                           <div class="pt-2 border-t border-subtleBorder/80">
