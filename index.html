@@ -734,42 +734,6 @@
       }
     };
 
-    // 雲端共用題庫：學生端與老師端開啟網頁時自動讀取最新題庫
-    async function loadSharedQuestionsFromCloud() {
-      if (!window.state) return;
-      try {
-        const bankRef = doc(db, 'shared_question_bank', 'questions');
-        const bankSnap = await getDoc(bankRef);
-        if (bankSnap.exists() && Array.isArray(bankSnap.data()?.items)) {
-          window.state.questions = bankSnap.data().items;
-          localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
-          if (typeof window.renderApp === 'function') {
-            window.renderApp();
-          }
-        }
-      } catch (err) {
-        console.error('從雲端讀取共用題庫失敗：', err);
-      }
-    }
-
-    // 雲端共用題庫：老師端新增、刪除或匯入題目時自動上傳同步
-    window.syncQuestionsToCloud = async function (questionsList) {
-      try {
-        const bankRef = doc(db, 'shared_question_bank', 'questions');
-        await setDoc(bankRef, {
-          items: Array.isArray(questionsList) ? questionsList : [],
-          updatedAt: new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error('同步共用題庫至雲端失敗：', err);
-        if (typeof window.showToast === 'function') {
-          window.showToast('雲端題庫同步失敗，請確認網路或 Firestore 權限', 'error');
-        }
-      }
-    };
-
-    loadSharedQuestionsFromCloud();
-
     window.handleGoogleSignIn = async function () {
       try {
         const result = await signInWithPopup(auth, googleProvider);
@@ -1622,7 +1586,7 @@
         const toAdd = presetList.filter((q) => !existingIds.has(q.id));
         if (toAdd.length > 0) {
           state.questions = [...state.questions, ...toAdd];
-          saveQuestions(false);
+          saveQuestions();
         }
       } catch (err) {
         console.error('讀取題庫失敗，改用預設題庫：', err);
@@ -1656,15 +1620,12 @@
       }
     }
 
-    function saveQuestions(syncToCloud = true) {
+    function saveQuestions() {
       try {
         localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(state.questions));
       } catch (err) {
         console.error('儲存題庫失敗：', err);
         showToast('儲存題庫時發生空間或權限限制', 'error');
-      }
-      if (syncToCloud && IS_ADMIN && typeof window.syncQuestionsToCloud === 'function') {
-        window.syncQuestionsToCloud(state.questions);
       }
     }
 
