@@ -150,22 +150,6 @@
           </button>
         </div>
 
-        <!-- AI API Key 設定小齒輪按鈕 -->
-        <button
-          id="aiKeySettingsBtn"
-          type="button"
-          onclick="openAiKeyModal()"
-          class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-subtleBorder text-inkSecondary hover:bg-warmHover hover:text-inkPrimary active:scale-[0.98] transition relative"
-          title="設定 Gemini API Key"
-          aria-label="設定 Gemini API Key"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-          <span id="aiKeyActiveDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-morandiSage"></span>
-        </button>
-
         <!-- 老師端：可點擊開啟題庫管理 -->
         <button
           id="totalQuestionsBtnAdmin"
@@ -601,73 +585,6 @@
     </div>
   </div>
 
-  <!-- =====================================================================
-       Modal 4：設定 Gemini API Key
-       ===================================================================== -->
-  <div
-    id="aiKeyModal"
-    class="fixed inset-0 z-40 hidden bg-black/35 backdrop-blur-[1px] items-center justify-center p-4 overflow-y-auto"
-    onclick="handleBackdropClick(event, 'aiKeyModal')"
-  >
-    <div class="bg-white border border-subtleBorder rounded-2xl w-full max-w-md shadow-modal my-8 overflow-hidden">
-      <div class="px-6 py-4 border-b border-subtleBorder/80 flex items-center justify-between bg-white">
-        <h2 class="text-base sm:text-lg font-bold text-inkPrimary tracking-tight">設定 Gemini API Key</h2>
-        <button
-          type="button"
-          onclick="closeModal('aiKeyModal')"
-          class="w-8 h-8 rounded-lg text-inkMuted hover:text-inkPrimary hover:bg-warmHover flex items-center justify-center transition text-base"
-          aria-label="關閉視窗"
-        >
-          ✕
-        </button>
-      </div>
-
-      <div class="p-6 space-y-4">
-        <p class="text-xs sm:text-sm text-inkSecondary leading-relaxed">
-          若預覽環境未自動提供雲端 AI 權限，您可在此填入自己的 Google Gemini API Key（僅儲存於您的瀏覽器本機，不會上傳至其他伺服器），即可啟用完整 AI 解析功能。
-        </p>
-
-        <div>
-          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-inkSecondary mb-2">
-            API Key
-          </label>
-          <input
-            type="password"
-            id="geminiApiKeyInput"
-            placeholder="請貼上您的 Gemini API Key..."
-            class="w-full rounded-xl border border-subtleBorder bg-white px-3.5 py-2.5 text-sm text-inkPrimary placeholder:text-inkMuted/80 focus:outline-none focus:border-morandiSage"
-          />
-        </div>
-
-        <div class="pt-2 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onclick="clearGeminiApiKey()"
-            class="text-xs sm:text-sm font-medium text-morandiRose hover:underline"
-          >
-            清除已存金鑰
-          </button>
-          <div class="flex items-center gap-2.5">
-            <button
-              type="button"
-              onclick="closeModal('aiKeyModal')"
-              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white text-inkSecondary hover:bg-warmHover transition"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              onclick="saveGeminiApiKey()"
-              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-morandiSage text-white hover:bg-[#6E8572] transition"
-            >
-              儲存設定
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Firebase SDK (11.6.1) 模組：Google 登入與 Firestore 雲端同步 -->
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
@@ -861,7 +778,6 @@
       QUESTIONS: 'quiz_system_questions_v1',
       HISTORY: 'quiz_system_history_v1',
       MISTAKES: 'quiz_system_mistakes_v1',
-      GEMINI_API_KEY: 'quiz_system_gemini_api_key_v1',
     };
     window.STORAGE_KEYS = STORAGE_KEYS;
 
@@ -1639,7 +1555,6 @@
       },
       editingExplanationIds: {},
       editingExplanationImages: {},
-      generatingAiIds: {},
       quiz: null,
     };
     window.state = state;
@@ -2364,25 +2279,6 @@
       if (!state.quiz || state.quiz.submitted) return;
       state.quiz.answers[questionId] = optionKey;
       renderApp();
-
-      // 若非最後一題，短暫顯示選取狀態後自動跳至下一題
-      if (state.quiz.autoAdvanceTimer) {
-        clearTimeout(state.quiz.autoAdvanceTimer);
-      }
-      if (state.quiz.currentIndex < state.quiz.questions.length - 1) {
-        const currentIdx = state.quiz.currentIndex;
-        state.quiz.autoAdvanceTimer = setTimeout(() => {
-          if (
-            state.quiz &&
-            !state.quiz.submitted &&
-            state.quiz.currentIndex === currentIdx &&
-            state.quiz.currentIndex < state.quiz.questions.length - 1
-          ) {
-            state.quiz.currentIndex++;
-            renderApp();
-          }
-        }, 250);
-      }
     }
 
     function jumpQuizQuestion(index) {
@@ -2584,32 +2480,22 @@
       const explanationBlockHtml = qz.submitted
         ? `
           <div class="mt-5 p-4 rounded-xl bg-[#FAF9F6] border border-subtleBorder space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
               <div class="text-xs font-bold text-inkSecondary">
-                AI 解析（正確答案：${escapeHtml(currentQ.answer || '')}）
+                參考解析（正確答案：${escapeHtml(currentQ.answer || '')}）
               </div>
-              <div class="flex items-center gap-3">
-                <button
-                  type="button"
-                  ${state.generatingAiIds[currentQ.id] ? 'disabled' : ''}
-                  onclick="generateAiExplanation('${currentQ.id}')"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-morandiSageSoft text-morandiSage border border-morandiSage/30 hover:bg-morandiSage hover:text-white disabled:opacity-50 transition"
-                >
-                  <span>${state.generatingAiIds[currentQ.id] ? 'AI 解析生成中...' : '✨ AI 解析'}</span>
-                </button>
-                <button
-                  type="button"
-                  onclick="toggleEditExplanation('${currentQ.id}')"
-                  class="text-xs font-semibold ${currentSubj.linkColor} hover:underline"
-                >
-                  ${state.editingExplanationIds[currentQ.id] ? '取消編輯' : '編輯解析'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onclick="toggleEditExplanation('${currentQ.id}')"
+                class="text-xs font-semibold ${currentSubj.linkColor} hover:underline"
+              >
+                ${state.editingExplanationIds[currentQ.id] ? '取消編輯' : '編輯解析'}
+              </button>
             </div>
             ${
               state.editingExplanationIds[currentQ.id]
                 ? renderExplanationEditorHtml(currentQ.id, currentQ.explanation || '')
-                : renderExplanationViewerHtml(currentQ.explanation, currentQ.explanationImage, '目前尚無 AI 解析，可點擊上方「✨ AI 解析」自動產生。')
+                : renderExplanationViewerHtml(currentQ.explanation, currentQ.explanationImage, '此題目暫無補充解析。')
             }
           </div>
         `
@@ -2658,6 +2544,25 @@
               ${explanationBlockHtml}
 
               <div class="pt-4 border-t border-subtleBorder flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    ${qz.currentIndex === 0 ? 'disabled' : ''}
+                    onclick="jumpQuizQuestion(${qz.currentIndex - 1})"
+                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    上一題
+                  </button>
+                  <button
+                    type="button"
+                    ${qz.currentIndex === qz.questions.length - 1 ? 'disabled' : ''}
+                    onclick="jumpQuizQuestion(${qz.currentIndex + 1})"
+                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    下一題
+                  </button>
+                </div>
+
                 ${
                   !qz.submitted
                     ? `
@@ -2679,25 +2584,6 @@
                   </button>
                 `
                 }
-
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    ${qz.currentIndex === 0 ? 'disabled' : ''}
-                    onclick="jumpQuizQuestion(${qz.currentIndex - 1})"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    上一題
-                  </button>
-                  <button
-                    type="button"
-                    ${qz.currentIndex === qz.questions.length - 1 ? 'disabled' : ''}
-                    onclick="jumpQuizQuestion(${qz.currentIndex + 1})"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-subtleBorder bg-white hover:bg-warmHover disabled:opacity-40 disabled:cursor-not-allowed transition"
-                  >
-                    下一題
-                  </button>
-                </div>
               </div>
             </div>
           </section>
@@ -2784,11 +2670,11 @@
                             cls = 'bg-morandiRoseSoft/80 border-morandiRose text-inkPrimary';
                           }
                           return `
-                            <div class="px-3.5 py-2.5 rounded-xl border text-sm sm:text-[15px] flex items-center gap-2.5 ${cls}">
+                            <div class="px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${cls}">
                               <span class="font-bold">${k}.</span>
-                              <span class="flex-1 leading-snug">${escapeHtml(optText)}</span>
-                              ${isAns ? '<span class="text-xs font-bold text-morandiSage shrink-0">正解</span>' : ''}
-                              ${isWrongChosen ? '<span class="text-xs font-bold text-morandiRose shrink-0">上次錯選</span>' : ''}
+                              <span class="flex-1">${escapeHtml(optText)}</span>
+                              ${isAns ? '<span class="text-[11px] font-bold text-morandiSage">正解</span>' : ''}
+                              ${isWrongChosen ? '<span class="text-[11px] font-bold text-morandiRose">上次錯選</span>' : ''}
                             </div>
                           `;
                         })
@@ -2820,15 +2706,36 @@
                               : ''
                           }
                         </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onclick="toggleMistakeMastered('${escapeHtml(m.questionId)}')"
+                            class="px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                              m.mastered
+                                ? 'bg-morandiSage text-white border-morandiSage'
+                                : 'bg-white text-inkSecondary border-subtleBorder hover:bg-warmHover'
+                            }"
+                          >
+                            ${m.mastered ? '✓ 已掌握' : '標記已掌握'}
+                          </button>
+                          <button
+                            type="button"
+                            onclick="removeMistakeEntry('${escapeHtml(m.questionId)}')"
+                            class="px-3 py-1 rounded-lg text-xs font-medium bg-white text-morandiRose border border-subtleBorder hover:bg-morandiRoseSoft transition"
+                          >
+                            移出錯題簿
+                          </button>
+                        </div>
                       </div>
 
-                      <div class="text-base sm:text-lg font-semibold text-inkPrimary leading-relaxed whitespace-pre-line">
+                      <div class="text-sm sm:text-[15px] font-medium text-inkPrimary leading-relaxed whitespace-pre-line">
                         #${idx + 1} ${escapeHtml(snap.prompt || '題目內容已移除')}
                       </div>
 
                       ${optionsPreviewHtml}
 
-                      <div class="pt-2.5 border-t border-subtleBorder/70 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-inkMuted">
+                      <div class="pt-2 border-t border-subtleBorder/70 flex flex-wrap items-center justify-between gap-2 text-xs text-inkMuted">
                         <span>${lastAttemptBadge} · 最後更新：${escapeHtml(m.lastAttemptAt || '--')}</span>
                         <button
                           type="button"
@@ -2844,41 +2751,31 @@
                           ? `
                         <div class="rounded-xl bg-[#FAF9F6] border border-subtleBorder p-4 space-y-3">
                           <div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                              <div class="text-xs sm:text-sm font-bold text-inkSecondary">
-                                AI 解析${snap.answer ? `（答案：${escapeHtml(snap.answer)}）` : ''}
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                              <div class="text-xs font-bold text-inkSecondary">
+                                正確答案與解析${snap.answer ? `（答案：${escapeHtml(snap.answer)}）` : ''}
                               </div>
-                              <div class="flex items-center gap-3">
-                                <button
-                                  type="button"
-                                  ${state.generatingAiIds[m.questionId] ? 'disabled' : ''}
-                                  onclick="generateAiExplanation('${escapeHtml(m.questionId)}')"
-                                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-morandiSageSoft text-morandiSage border border-morandiSage/30 hover:bg-morandiSage hover:text-white disabled:opacity-50 transition"
-                                >
-                                  <span>${state.generatingAiIds[m.questionId] ? 'AI 解析生成中...' : '✨ AI 解析'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onclick="toggleEditExplanation('${escapeHtml(m.questionId)}')"
-                                  class="text-xs sm:text-sm font-semibold ${subj.linkColor} hover:underline"
-                                >
-                                  ${state.editingExplanationIds[m.questionId] ? '取消編輯' : '編輯解析'}
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onclick="toggleEditExplanation('${escapeHtml(m.questionId)}')"
+                                class="text-xs font-semibold ${subj.linkColor} hover:underline"
+                              >
+                                ${state.editingExplanationIds[m.questionId] ? '取消編輯' : '編輯解析'}
+                              </button>
                             </div>
                             ${
                               state.editingExplanationIds[m.questionId]
                                 ? renderExplanationEditorHtml(m.questionId, snap.explanation || '')
-                                : renderExplanationViewerHtml(snap.explanation, snap.explanationImage, '目前尚無 AI 解析，可點擊上方「✨ AI 解析」自動產生。')
+                                : renderExplanationViewerHtml(snap.explanation, snap.explanationImage, '目前尚無參考解析。')
                             }
                           </div>
-                          <div class="pt-2.5 border-t border-subtleBorder/80">
-                            <label class="block text-xs sm:text-sm font-bold text-inkSecondary mb-1.5">個人錯題複習筆記</label>
+                          <div class="pt-2 border-t border-subtleBorder/80">
+                            <label class="block text-xs font-bold text-inkSecondary mb-1.5">個人錯題複習筆記</label>
                             <textarea
                               rows="2"
                               placeholder="記錄為什麼做錯、易混淆觀念或複習重點..."
                               onchange="updateMistakeNote('${escapeHtml(m.questionId)}', this.value)"
-                              class="w-full rounded-lg border border-subtleBorder bg-white px-3 py-2 text-sm sm:text-base text-inkPrimary focus:outline-none focus:border-morandiSlate"
+                              class="w-full rounded-lg border border-subtleBorder bg-white px-3 py-2 text-xs sm:text-sm text-inkPrimary focus:outline-none focus:border-morandiSlate"
                             >${escapeHtml(m.note || '')}</textarea>
                           </div>
                         </div>
@@ -3142,154 +3039,6 @@
       delete state.editingExplanationImages[questionId];
       renderApp();
       showToast('已更新並儲存參考解析');
-    }
-
-    function getGeminiApiKey() {
-      try {
-        return localStorage.getItem(STORAGE_KEYS.GEMINI_API_KEY) || '';
-      } catch (err) {
-        return '';
-      }
-    }
-
-    function updateAiKeyButtonIndicator() {
-      const dot = document.getElementById('aiKeyActiveDot');
-      if (!dot) return;
-      if (getGeminiApiKey().trim()) {
-        dot.classList.remove('hidden');
-      } else {
-        dot.classList.add('hidden');
-      }
-    }
-
-    function openAiKeyModal() {
-      const input = document.getElementById('geminiApiKeyInput');
-      if (input) {
-        input.value = getGeminiApiKey();
-      }
-      openModal('aiKeyModal');
-    }
-
-    function saveGeminiApiKey() {
-      const input = document.getElementById('geminiApiKeyInput');
-      const val = input ? input.value.trim() : '';
-      try {
-        if (val) {
-          localStorage.setItem(STORAGE_KEYS.GEMINI_API_KEY, val);
-          showToast('已儲存 Gemini API Key');
-        } else {
-          localStorage.removeItem(STORAGE_KEYS.GEMINI_API_KEY);
-          showToast('已清除 Gemini API Key');
-        }
-      } catch (err) {
-        showToast('儲存金鑰失敗', 'error');
-      }
-      updateAiKeyButtonIndicator();
-      closeModal('aiKeyModal');
-    }
-
-    function clearGeminiApiKey() {
-      const input = document.getElementById('geminiApiKeyInput');
-      if (input) input.value = '';
-      try {
-        localStorage.removeItem(STORAGE_KEYS.GEMINI_API_KEY);
-      } catch (err) {
-        // 忽略清除錯誤
-      }
-      updateAiKeyButtonIndicator();
-      showToast('已清除已存金鑰');
-    }
-
-    async function fetchGeminiWithRetry(apiUrl, payload, maxRetries = 3) {
-      let delay = 1000;
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const response = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (response.ok) {
-          return await response.json();
-        }
-        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          delay *= 2;
-          continue;
-        }
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData?.error?.message || `HTTP ${response.status}`);
-      }
-    }
-
-    async function generateAiExplanation(questionId) {
-      const q =
-        state.questions.find((item) => item.id === questionId) ||
-        state.mistakes.find((item) => item.questionId === questionId)?.snapshot ||
-        (state.quiz && state.quiz.questions.find((item) => item.id === questionId));
-
-      if (!q) {
-        showToast('找不到題目資料', 'error');
-        return;
-      }
-
-      const apiKey = getGeminiApiKey();
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const optionsText = q.options
-        ? `(A) ${q.options.A || ''}\n(B) ${q.options.B || ''}\n(C) ${q.options.C || ''}\n(D) ${q.options.D || ''}`
-        : '';
-
-      const userQuery = `請針對以下選擇題提供清晰、精準的繁體中文解析：\n\n題目：${q.prompt}\n${optionsText}\n正確答案：${q.answer || ''}\n\n請說明為何正確答案是 (${q.answer || ''})，並簡要指出其他選項為何不正確或相關法規/學理依據。`;
-
-      state.generatingAiIds[questionId] = true;
-      renderApp();
-
-      try {
-        const payload = {
-          contents: [{ parts: [{ text: userQuery }] }],
-          systemInstruction: {
-            parts: [
-              {
-                text: '你是一位專業的台灣農田水利與法學考試輔導老師，請用簡潔、條理分明的繁體中文撰寫試題解析，避免冗長廢話。',
-              },
-            ],
-          },
-        };
-
-        const result = await fetchGeminiWithRetry(apiUrl, payload);
-        const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-
-        if (!generatedText) {
-          throw new Error('AI 未回傳有效解析內容');
-        }
-
-        const qInBank = state.questions.find((item) => item.id === questionId);
-        if (qInBank) {
-          qInBank.explanation = generatedText;
-          saveQuestions();
-        }
-
-        const mInBook = state.mistakes.find((item) => item.questionId === questionId);
-        if (mInBook && mInBook.snapshot) {
-          mInBook.snapshot.explanation = generatedText;
-          saveMistakes();
-        }
-
-        if (state.quiz && Array.isArray(state.quiz.questions)) {
-          const qq = state.quiz.questions.find((item) => item.id === questionId);
-          if (qq) {
-            qq.explanation = generatedText;
-          }
-        }
-
-        showToast('AI 解析已生成並儲存');
-      } catch (err) {
-        console.error('AI 解析生成失敗：', err);
-        showToast('AI 解析失敗，請檢查右上角齒輪中的 API Key 設定', 'error');
-      } finally {
-        delete state.generatingAiIds[questionId];
-        renderApp();
-      }
     }
 
     function openAddQuestionModal(defaultSubjectId = null, defaultType = 'mcq', defaultCategory = 'past') {
@@ -3758,7 +3507,6 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       applyRolePermissionsUI();
-      updateAiKeyButtonIndicator();
       loadState();
       try {
         window.history.replaceState({ view: 'home', selectedSubjectId: state.selectedSubjectId }, '', window.location.href);
