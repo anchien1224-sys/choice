@@ -734,6 +734,42 @@
       }
     };
 
+    // 雲端共用題庫：老師端寫入
+    window.syncQuestionsToCloud = async function (questionsList) {
+      if (!window.IS_ADMIN) return;
+      try {
+        const bankRef = doc(db, 'shared_question_bank', 'questions');
+        await setDoc(bankRef, {
+          items: Array.isArray(questionsList) ? questionsList : [],
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error('同步共用題庫至雲端失敗：', err);
+        if (typeof window.showToast === 'function') {
+          window.showToast('雲端共用題庫寫入失敗，請檢查 Firestore 權限規則', 'error');
+        }
+      }
+    };
+
+    // 雲端共用題庫：學生端與老師端開啟時自動讀取
+    window.loadSharedQuestionsFromCloud = async function () {
+      try {
+        const bankRef = doc(db, 'shared_question_bank', 'questions');
+        const snap = await getDoc(bankRef);
+        if (snap.exists() && Array.isArray(snap.data()?.items) && snap.data().items.length > 0) {
+          if (window.state) {
+            window.state.questions = snap.data().items;
+            localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
+            if (typeof window.renderApp === 'function') {
+              window.renderApp();
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('讀取雲端共用題庫略過（將使用本機題庫）：', err?.message || err);
+      }
+    };
+
     window.handleGoogleSignIn = async function () {
       try {
         const result = await signInWithPopup(auth, googleProvider);
@@ -766,6 +802,9 @@
         await syncUserDataFromCloud(currentCloudUser);
       }
     });
+
+    // 頁面載入後自動拉取雲端共用題庫
+    window.loadSharedQuestionsFromCloud();
   </script>
 
   <script>
@@ -773,7 +812,7 @@
        1. 系統設定、權限判斷（老師端 / 學生端）、儲存鍵與科目定義
        ========================================================================= */
     const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
-
+    window.IS_ADMIN = IS_ADMIN;
     const STORAGE_KEYS = {
       QUESTIONS: 'quiz_system_questions_v1',
       HISTORY: 'quiz_system_history_v1',
@@ -1627,16 +1666,8 @@
         console.error('儲存題庫失敗：', err);
         showToast('儲存題庫時發生空間或權限限制', 'error');
       }
-    }
-
-    function saveHistory() {
-      try {
-        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history));
-      } catch (err) {
-        console.error('儲存測驗紀錄失敗：', err);
-      }
-      if (typeof window.syncHistoryToCloud === 'function') {
-        window.syncHistoryToCloud(state.history);
+      if (IS_ADMIN && typeof window.syncQuestionsToCloud === 'function') {
+        window.syncQuestionsToCloud(state.questions);
       }
     }
 
