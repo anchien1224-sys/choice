@@ -2670,11 +2670,11 @@
                             cls = 'bg-morandiRoseSoft/80 border-morandiRose text-inkPrimary';
                           }
                           return `
-                            <div class="px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${cls}">
+                            <div class="px-3 py-2.5 rounded-xl border text-sm sm:text-[15px] flex items-center gap-2 ${cls}">
                               <span class="font-bold">${k}.</span>
                               <span class="flex-1">${escapeHtml(optText)}</span>
-                              ${isAns ? '<span class="text-[11px] font-bold text-morandiSage">正解</span>' : ''}
-                              ${isWrongChosen ? '<span class="text-[11px] font-bold text-morandiRose">上次錯選</span>' : ''}
+                              ${isAns ? '<span class="text-xs font-bold text-morandiSage">正解</span>' : ''}
+                              ${isWrongChosen ? '<span class="text-xs font-bold text-morandiRose">上次錯選</span>' : ''}
                             </div>
                           `;
                         })
@@ -2729,7 +2729,7 @@
                         </div>
                       </div>
 
-                      <div class="text-sm sm:text-[15px] font-medium text-inkPrimary leading-relaxed whitespace-pre-line">
+                      <div class="text-base sm:text-lg font-medium text-inkPrimary leading-relaxed whitespace-pre-line">
                         #${idx + 1} ${escapeHtml(snap.prompt || '題目內容已移除')}
                       </div>
 
@@ -2775,7 +2775,7 @@
                               rows="2"
                               placeholder="記錄為什麼做錯、易混淆觀念或複習重點..."
                               onchange="updateMistakeNote('${escapeHtml(m.questionId)}', this.value)"
-                              class="w-full rounded-lg border border-subtleBorder bg-white px-3 py-2 text-xs sm:text-sm text-inkPrimary focus:outline-none focus:border-morandiSlate"
+                              class="w-full rounded-lg border border-subtleBorder bg-white px-3 py-2 text-sm sm:text-base text-inkPrimary focus:outline-none focus:border-morandiSlate"
                             >${escapeHtml(m.note || '')}</textarea>
                           </div>
                         </div>
@@ -2886,11 +2886,11 @@
       const hasText = Boolean(text && text.trim());
       const hasImg = Boolean(imageSrc);
       if (!hasText && !hasImg) {
-        return `<div class="text-xs sm:text-sm text-inkMuted leading-relaxed">${escapeHtml(emptyText)}</div>`;
+        return `<div class="text-sm sm:text-base text-inkMuted leading-relaxed">${escapeHtml(emptyText)}</div>`;
       }
       return `
         <div class="space-y-2.5">
-          ${hasText ? `<div class="text-xs sm:text-sm text-inkPrimary leading-relaxed whitespace-pre-line">${escapeHtml(text)}</div>` : ''}
+          ${hasText ? `<div class="text-sm sm:text-base text-inkPrimary leading-relaxed whitespace-pre-line">${escapeHtml(text)}</div>` : ''}
           ${hasImg ? `<div class="pt-1"><img src="${imageSrc}" alt="參考解析圖片" class="max-h-72 rounded-xl border border-subtleBorder object-contain bg-white" /></div>` : ''}
         </div>
       `;
