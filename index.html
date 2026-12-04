@@ -2689,11 +2689,11 @@
                             cls = 'bg-morandiRoseSoft/80 border-morandiRose text-inkPrimary';
                           }
                           return `
-                            <div class="px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${cls}">
+                            <div class="px-3.5 py-2.5 rounded-xl border text-sm sm:text-[15px] flex items-center gap-2.5 ${cls}">
                               <span class="font-bold">${k}.</span>
-                              <span class="flex-1">${escapeHtml(optText)}</span>
-                              ${isAns ? '<span class="text-[11px] font-bold text-morandiSage">正解</span>' : ''}
-                              ${isWrongChosen ? '<span class="text-[11px] font-bold text-morandiRose">上次錯選</span>' : ''}
+                              <span class="flex-1 leading-snug">${escapeHtml(optText)}</span>
+                              ${isAns ? '<span class="text-xs font-bold text-morandiSage shrink-0">正解</span>' : ''}
+                              ${isWrongChosen ? '<span class="text-xs font-bold text-morandiRose shrink-0">上次錯選</span>' : ''}
                             </div>
                           `;
                         })
@@ -2725,36 +2725,15 @@
                               : ''
                           }
                         </div>
-
-                        <div class="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onclick="toggleMistakeMastered('${escapeHtml(m.questionId)}')"
-                            class="px-3 py-1 rounded-lg text-xs font-medium border transition ${
-                              m.mastered
-                                ? 'bg-morandiSage text-white border-morandiSage'
-                                : 'bg-white text-inkSecondary border-subtleBorder hover:bg-warmHover'
-                            }"
-                          >
-                            ${m.mastered ? '✓ 已掌握' : '標記已掌握'}
-                          </button>
-                          <button
-                            type="button"
-                            onclick="removeMistakeEntry('${escapeHtml(m.questionId)}')"
-                            class="px-3 py-1 rounded-lg text-xs font-medium bg-white text-morandiRose border border-subtleBorder hover:bg-morandiRoseSoft transition"
-                          >
-                            移出錯題簿
-                          </button>
-                        </div>
                       </div>
 
-                      <div class="text-sm sm:text-[15px] font-medium text-inkPrimary leading-relaxed whitespace-pre-line">
+                      <div class="text-base sm:text-lg font-semibold text-inkPrimary leading-relaxed whitespace-pre-line">
                         #${idx + 1} ${escapeHtml(snap.prompt || '題目內容已移除')}
                       </div>
 
                       ${optionsPreviewHtml}
 
-                      <div class="pt-2 border-t border-subtleBorder/70 flex flex-wrap items-center justify-between gap-2 text-xs text-inkMuted">
+                      <div class="pt-2.5 border-t border-subtleBorder/70 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-inkMuted">
                         <span>${lastAttemptBadge} · 最後更新：${escapeHtml(m.lastAttemptAt || '--')}</span>
                         <button
                           type="button"
@@ -2770,14 +2749,14 @@
                           ? `
                         <div class="rounded-xl bg-[#FAF9F6] border border-subtleBorder p-4 space-y-3">
                           <div>
-                            <div class="flex items-center justify-between gap-2 mb-1">
-                              <div class="text-xs font-bold text-inkSecondary">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                              <div class="text-xs sm:text-sm font-bold text-inkSecondary">
                                 正確答案與解析${snap.answer ? `（答案：${escapeHtml(snap.answer)}）` : ''}
                               </div>
                               <button
                                 type="button"
                                 onclick="toggleEditExplanation('${escapeHtml(m.questionId)}')"
-                                class="text-xs font-semibold ${subj.linkColor} hover:underline"
+                                class="text-xs sm:text-sm font-semibold ${subj.linkColor} hover:underline"
                               >
                                 ${state.editingExplanationIds[m.questionId] ? '取消編輯' : '編輯解析'}
                               </button>
@@ -2788,13 +2767,13 @@
                                 : renderExplanationViewerHtml(snap.explanation, snap.explanationImage, '目前尚無參考解析。')
                             }
                           </div>
-                          <div class="pt-2 border-t border-subtleBorder/80">
-                            <label class="block text-xs font-bold text-inkSecondary mb-1.5">個人錯題複習筆記</label>
+                          <div class="pt-2.5 border-t border-subtleBorder/80">
+                            <label class="block text-xs sm:text-sm font-bold text-inkSecondary mb-1.5">個人錯題複習筆記</label>
                             <textarea
                               rows="2"
                               placeholder="記錄為什麼做錯、易混淆觀念或複習重點..."
                               onchange="updateMistakeNote('${escapeHtml(m.questionId)}', this.value)"
-                              class="w-full rounded-lg border border-subtleBorder bg-white px-3 py-2 text-xs sm:text-sm text-inkPrimary focus:outline-none focus:border-morandiSlate"
+                              class="w-full rounded-lg border border-subtleBorder bg-white px-3 py-2 text-sm sm:text-base text-inkPrimary focus:outline-none focus:border-morandiSlate"
                             >${escapeHtml(m.note || '')}</textarea>
                           </div>
                         </div>
