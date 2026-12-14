@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>線上刷題系統</title>
+  <title>選擇題快刷</title>
+  <meta name="apple-mobile-web-app-title" content="選擇題快刷" />
   <!-- 桌面圖示與全螢幕 App 模式設定 -->
   <link rel="apple-touch-icon" href="icon.png" />
   <link rel="icon" type="image/png" href="icon.png" />
@@ -187,7 +188,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
           </svg>
         </div>
-        <span class="text-base sm:text-lg font-bold tracking-tight text-inkPrimary">線上刷題系統</span>
+        <span class="text-base sm:text-lg font-bold tracking-tight text-inkPrimary">選擇題快刷</span>
       </button>
 
       <!-- 右側功能按鈕：登入同步 + 目前題庫總題數 + 新增題目(僅老師端) + 錯題簿 -->
@@ -3638,7 +3639,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `線上刷題題庫備份_${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `選擇題快刷題庫備份_${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
         showToast('已匯出 JSON 題庫備份檔');
