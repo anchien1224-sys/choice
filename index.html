@@ -147,6 +147,26 @@
       #totalQuestionsBadgeStudent, #totalQuestionsBtnAdmin { display: none !important; }
       header .shadow-2xs, header .shadow-xs, header .shadow-sm { box-shadow: 0 3px 0 var(--ink) !important; }
     }
+    /* 登入口連結（頂部列） */
+    .portal-link {
+      display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px;
+      border: 2.5px solid var(--ink); border-radius: 9999px; background: #fff; color: var(--ink);
+      font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; flex-shrink: 0;
+      transition: transform .08s ease, box-shadow .08s ease;
+    }
+    .portal-link:hover { background: #F4ECD9; }
+    .portal-link.is-admin { background: var(--orange); box-shadow: var(--hard); }
+    .portal-link.is-admin:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+    @media (max-width: 639px) { .portal-label { display: none; } .portal-link { padding: 0 9px; } }
+    /* 手機版出題者：新增題目只留 + 圖示，頂部列不超出畫面 */
+    @media (max-width: 639px) {
+      #addQuestionBtn > span { display: none; }
+      .is-admin-mode .mistake-label { display: none; }
+      header .text-base { white-space: nowrap; }
+      #addQuestionBtn { padding-left: 9px !important; padding-right: 9px !important; }
+      header .max-w-6xl { gap: 8px !important; padding-left: 12px !important; padding-right: 12px !important; }
+      header .max-w-6xl > div:last-child { gap: 6px !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen bg-warmBg text-inkPrimary flex flex-col">
@@ -172,6 +192,10 @@
 
       <!-- 右側功能按鈕：登入同步 + 目前題庫總題數 + 新增題目(僅老師端) + 錯題簿 -->
       <div class="flex items-center gap-2 sm:gap-2.5">
+        <a id="portalLink" href="/" class="portal-link" title="回到登入口">
+          <svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5"/></svg>
+          <span data-portal-label class="portal-label">登入口</span>
+        </a>
         <!-- Google 帳號登入同步按鈕（未登入時顯示） -->
         <button
           id="authLoginBtn"
@@ -255,7 +279,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
           </svg>
-          <span>錯題簿</span>
+          <span class="mistake-label">錯題簿</span>
           <span id="headerMistakeBadge" class="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-morandiRose text-white">0</span>
         </button>
       </div>
@@ -856,6 +880,7 @@
     onAuthStateChanged(auth, async (user) => {
       currentCloudUser = user || null;
       updateAuthUI(currentCloudUser);
+      if (window.setAdminFromUser) window.setAdminFromUser(currentCloudUser);
       if (currentCloudUser) {
         await syncUserDataFromCloud(currentCloudUser);
       }
@@ -873,7 +898,50 @@
     /* =========================================================================
        1. 系統設定、權限判斷（老師端 / 學生端）、儲存鍵與科目定義
        ========================================================================= */
-    const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
+    // ===== 身分：由登入口（anchien1224-sys.github.io）切換 =====
+    // 只有「用出題者帳號登入」且「在登入口選了出題者模式」才會進入出題者模式
+    const OWNER_EMAIL = 'anchien1224@gmail.com';
+    const ROLE_KEY = 'quiz_portal_role';
+    const PORTAL_URL = '/';
+    let IS_ADMIN = false;
+    window.__quizAuthUser = null;
+
+    function computeIsAdmin(user) {
+      let role = 'student';
+      try { role = localStorage.getItem(ROLE_KEY) || 'student'; } catch (e) {}
+      return role === 'admin' && !!user && user.email === OWNER_EMAIL && user.emailVerified === true;
+    }
+
+    function updatePortalLink() {
+      const link = document.getElementById('portalLink');
+      if (!link) return;
+      const label = link.querySelector('[data-portal-label]');
+      if (IS_ADMIN) {
+        link.classList.add('is-admin');
+        if (label) label.textContent = '出題者模式';
+        link.title = '目前是出題者模式，回登入口可切換身分';
+      } else {
+        link.classList.remove('is-admin');
+        if (label) label.textContent = '登入口';
+        link.title = '回到登入口';
+      }
+    }
+
+    window.setAdminFromUser = function (user) {
+      if (user !== undefined) window.__quizAuthUser = user || null;
+      const next = computeIsAdmin(window.__quizAuthUser);
+      const changed = next !== IS_ADMIN;
+      IS_ADMIN = next;
+      updatePortalLink();
+      document.body && document.body.classList.toggle('is-admin-mode', IS_ADMIN);
+      if (changed) { applyRolePermissionsUI(); if (typeof renderApp === 'function') renderApp(); }
+    };
+
+    // 在別的分頁切換身分、或按上一頁回來時，同步更新
+    window.addEventListener('storage', (e) => {
+      if (e.key === ROLE_KEY) window.setAdminFromUser();
+    });
+    window.addEventListener('pageshow', () => window.setAdminFromUser());
 
     const STORAGE_KEYS = {
       QUESTIONS: 'quiz_system_questions_v1',
