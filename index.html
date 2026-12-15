@@ -384,15 +384,18 @@
         <!-- 年份 / 梯次標記欄位 -->
         <div id="newQSourceWrap">
           <label for="newQSource" class="block text-xs font-semibold text-inkSecondary mb-2">
-            年份 / 梯次標記（例如：111年、113年、模擬第一回）
+            <span id="newQSourceLabel">年份（例如：111年、113年）</span>
           </label>
           <input
             type="text"
             id="newQSource"
+            list="newQSourceList"
+            autocomplete="off"
             value="113年"
-            placeholder="例如：111年、113年、模擬第一回"
+            placeholder="例如：111年、113年"
             class="w-full rounded-xl border border-subtleBorder bg-white px-3.5 py-2.5 text-sm text-inkPrimary placeholder:text-inkMuted/80 focus:outline-none focus:border-morandiSlate"
           />
+          <datalist id="newQSourceList"></datalist>
         </div>
 
         <!-- 題目敘述 * -->
@@ -1733,6 +1736,7 @@
       mistakes: [], // { questionId, subject, type, wrongCount, lastWrongAnswer, lastAttemptAt, mastered, note, snapshot }
       subjectFilters: {
         mcqYear: 'all',
+        mockChapter: 'all',
         essayYear: 'all',
         openEssayNotes: {},
       },
@@ -1888,6 +1892,22 @@
       return q.category === 'mock' || q.source === '模擬試題';
     }
 
+    // 模擬試題的章節／回次名稱；沒填的歸到「未分類」
+    function mockLabel(q) {
+      return q.source && q.source !== '模擬試題' ? q.source : '未分類';
+    }
+    function getMockChaptersForSubject(subjectId) {
+      const set = new Set();
+      state.questions.forEach((q) => {
+        if (q.subject === subjectId && q.type === 'mcq' && isMockQ(q)) set.add(mockLabel(q));
+      });
+      return Array.from(set).sort((a, b) => {
+        if (a === '未分類') return 1;
+        if (b === '未分類') return -1;
+        return a.localeCompare(b, 'zh-Hant', { numeric: true });
+      });
+    }
+
     function getYearsForSubject(subjectId, type = null) {
       const set = new Set();
       state.questions.forEach((q) => {
@@ -1958,6 +1978,7 @@
       const mcqYears = getYearsForSubject(subjectId, 'mcq');
       const essayYears = getYearsForSubject(subjectId, 'essay');
       state.subjectFilters.mcqYear = mcqYears.length > 0 ? mcqYears[0] : 'all';
+      state.subjectFilters.mockChapter = 'all';
       state.subjectFilters.essayYear = essayYears.length > 0 ? essayYears[0] : 'all';
 
       if (!skipHistory) {
@@ -2124,6 +2145,19 @@
 
       const allMcq = state.questions.filter((q) => q.subject === subj.id && q.type === 'mcq');
       const mockMcq = allMcq.filter((q) => isMockQ(q));
+      const mockChapters = getMockChaptersForSubject(subj.id);
+      if (state.subjectFilters.mockChapter !== 'all' && !mockChapters.includes(state.subjectFilters.mockChapter)) {
+        state.subjectFilters.mockChapter = 'all';
+      }
+      const selectedChapter = state.subjectFilters.mockChapter;
+      const mockPool = selectedChapter === 'all' ? mockMcq : mockMcq.filter((q) => mockLabel(q) === selectedChapter);
+      const mockOptionsHtml = [
+        `<option value="all" ${selectedChapter === 'all' ? 'selected' : ''}>全部章節 (${mockMcq.length} 題)</option>`,
+        ...mockChapters.map((ch) => {
+          const cnt = mockMcq.filter((q) => mockLabel(q) === ch).length;
+          return `<option value="${escapeHtml(ch)}" ${selectedChapter === ch ? 'selected' : ''}>${escapeHtml(ch)} (${cnt} 題)</option>`;
+        }),
+      ].join('');
       const yearsMcq = getYearsForSubject(subj.id, 'mcq');
 
       const selectedMcqYear = state.subjectFilters.mcqYear;
@@ -2172,7 +2206,7 @@
               onclick="startQuizSession('${subj.id}', 'mock')"
               class="w-full py-2.5 px-4 rounded-xl text-sm font-semibold transition ${subj.btnBg}"
             >
-              開始模擬練習 (${mockMcq.length} 題)
+              開始模擬練習 (${mockPool.length} 題)
             </button>
           `
           : IS_ADMIN
@@ -2294,13 +2328,25 @@
 
                   <h3 class="text-lg font-bold text-inkPrimary">模擬試題</h3>
 
-                  <p class="text-xs text-inkSecondary leading-relaxed">
+                  ${
+                    mockMcq.length > 0
+                      ? `
+                  <div class="space-y-1.5">
+                    <label class="block text-xs text-inkSecondary">選擇章節：</label>
+                    <select
+                      onchange="handleMockChapterChange(this.value)"
+                      class="w-full rounded-xl border border-subtleBorder bg-white px-3 py-2 text-sm text-inkPrimary focus:outline-none focus:border-morandiSlate"
+                    >
+                      ${mockOptionsHtml}
+                    </select>
                     ${
-                      mockMcq.length > 0
-                        ? `已建立 ${mockMcq.length} 題自訂模擬題目，可隨時進行針對性測驗。`
-                        : '目前尚未建立模擬試題題目。'
+                      IS_ADMIN
+                        ? `<button type="button" onclick="addMockToCurrentChapter('${subj.id}')" class="text-xs font-semibold text-[#C4612F] hover:underline">＋ ${selectedChapter === 'all' || selectedChapter === '未分類' ? '新增模擬試題' : '在這個章節出題'}</button>`
+                        : ''
                     }
-                  </p>
+                  </div>`
+                      : `<p class="text-xs text-inkSecondary leading-relaxed">目前尚未建立模擬試題題目。</p>`
+                  }
                 </div>
 
                 ${mockBtnHtml}
@@ -2340,6 +2386,17 @@
           </section>
         </div>
       `;
+    }
+
+    // 在目前選的章節直接出題（章節名稱自動帶入）
+    function addMockToCurrentChapter(subjectId) {
+      const ch = state.subjectFilters.mockChapter;
+      openAddQuestionModal(subjectId, 'mcq', 'mock', ch && ch !== 'all' && ch !== '未分類' ? ch : null);
+    }
+
+    function handleMockChapterChange(val) {
+      state.subjectFilters.mockChapter = val;
+      renderApp();
     }
 
     function handleMcqYearChange(yearVal) {
@@ -2438,8 +2495,9 @@
               : allMcq.filter((q) => !isMockQ(q) && q.source === yr);
           modeTitle = yr === 'all' ? '歷年考古題（全部年份）' : `歷年考古題（${yr}）`;
         } else if (mode === 'mock') {
-          pool = allMcq.filter((q) => isMockQ(q));
-          modeTitle = '模擬試題（自建題庫）';
+          const ch = state.subjectFilters.mockChapter || 'all';
+          pool = allMcq.filter((q) => isMockQ(q) && (ch === 'all' || mockLabel(q) === ch));
+          modeTitle = ch === 'all' ? '模擬試題（全部章節）' : `模擬試題（${ch}）`;
         } else if (mode === 'random50') {
           const shuffled = [...allMcq];
           for (let i = shuffled.length - 1; i > 0; i--) {
@@ -3458,7 +3516,25 @@
       showToast('已更新並儲存參考解析');
     }
 
-    function openAddQuestionModal(defaultSubjectId = null, defaultType = 'mcq', defaultCategory = 'past') {
+    // 依目前的科目與分類，更新「年份／章節」欄位的說明與建議清單
+    function refreshSourceField() {
+      const subject = document.getElementById('newQSubject')?.value;
+      const cat = document.getElementById('newQCategory')?.value;
+      const label = document.getElementById('newQSourceLabel');
+      const input = document.getElementById('newQSource');
+      const list = document.getElementById('newQSourceList');
+      const isMock = cat === 'mock';
+      if (label) label.textContent = isMock ? '章節／回次（例如：第一章 農田水利法、模擬第一回）' : '年份（例如：111年、113年）';
+      if (input) input.placeholder = isMock ? '例如：第一章 農田水利法' : '例如：111年、113年';
+      if (list) {
+        const names = isMock
+          ? getMockChaptersForSubject(subject).filter((x) => x !== '未分類')
+          : getYearsForSubject(subject, 'mcq');
+        list.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');
+      }
+    }
+
+    function openAddQuestionModal(defaultSubjectId = null, defaultType = 'mcq', defaultCategory = 'past', defaultSource = null) {
       if (!IS_ADMIN) return;
       pendingQuestions = [];
       renderPendingQuestions();
@@ -3474,12 +3550,20 @@
         catSelect.value = defaultCategory === '模擬試題' || defaultCategory === 'mock' ? 'mock' : 'past';
       }
       if (sourceInput) {
-        sourceInput.value = catSelect && catSelect.value === 'mock' ? '模擬第一回' : '113年';
+        if (defaultSource) {
+          sourceInput.value = defaultSource;
+        } else if (catSelect && catSelect.value === 'mock') {
+          const chapters = getMockChaptersForSubject(subjSelect ? subjSelect.value : '').filter((x) => x !== '未分類');
+          sourceInput.value = chapters.length ? chapters[chapters.length - 1] : '';
+        } else {
+          sourceInput.value = '113年';
+        }
       }
       if (typeSelect) {
         typeSelect.value = defaultType || 'mcq';
       }
       handleNewQuestionSubjectOrTypeChange();
+      refreshSourceField();
 
       const el = document.getElementById('addQuestionModal');
       if (el) {
@@ -3511,9 +3595,10 @@
     function handleNewQuestionCategoryChange() {
       const cat = document.getElementById('newQCategory').value;
       const sourceInput = document.getElementById('newQSource');
+      refreshSourceField();
       if (!sourceInput) return;
-      if (cat === 'mock' && (!sourceInput.value.trim() || /^\d+年$/.test(sourceInput.value.trim()))) {
-        sourceInput.value = '模擬第一回';
+      if (cat === 'mock' && /^\d+年$/.test(sourceInput.value.trim())) {
+        sourceInput.value = '';
       } else if (cat === 'past' && (!sourceInput.value.trim() || sourceInput.value.trim().startsWith('模擬'))) {
         sourceInput.value = '113年';
       }
@@ -3529,6 +3614,7 @@
       if (mcqBox) {
         mcqBox.classList.remove('hidden');
       }
+      refreshSourceField();
     }
 
     // ====== 新增題目：可以一次加好幾題 ======
