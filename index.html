@@ -1865,12 +1865,17 @@
       };
     }
 
+    // 模擬試題：用建立時選的「題目類別」判斷，回次名稱（例如「模擬第一回」）可以自由取
+    function isMockQ(q) {
+      return q.category === 'mock' || q.source === '模擬試題';
+    }
+
     function getYearsForSubject(subjectId, type = null) {
       const set = new Set();
       state.questions.forEach((q) => {
         if (q.subject !== subjectId) return;
         if (type && q.type !== type) return;
-        if (q.source && q.source !== '模擬試題') {
+        if (q.source && !isMockQ(q)) {
           set.add(q.source);
         }
       });
@@ -2100,19 +2105,19 @@
       const subjMistakeCount = getUnmasteredMistakeCount(subj.id);
 
       const allMcq = state.questions.filter((q) => q.subject === subj.id && q.type === 'mcq');
-      const mockMcq = allMcq.filter((q) => q.source === '模擬試題');
+      const mockMcq = allMcq.filter((q) => isMockQ(q));
       const yearsMcq = getYearsForSubject(subj.id, 'mcq');
 
       const selectedMcqYear = state.subjectFilters.mcqYear;
       const pastMcqPool =
         selectedMcqYear === 'all'
-          ? allMcq.filter((q) => q.source !== '模擬試題')
-          : allMcq.filter((q) => q.source === selectedMcqYear);
+          ? allMcq.filter((q) => !isMockQ(q))
+          : allMcq.filter((q) => !isMockQ(q) && q.source === selectedMcqYear);
 
       const yearOptionsHtml = [
-        `<option value="all" ${selectedMcqYear === 'all' ? 'selected' : ''}>全部年份 (${allMcq.filter((q) => q.source !== '模擬試題').length} 題)</option>`,
+        `<option value="all" ${selectedMcqYear === 'all' ? 'selected' : ''}>全部年份 (${allMcq.filter((q) => !isMockQ(q)).length} 題)</option>`,
         ...yearsMcq.map((yr) => {
-          const cnt = allMcq.filter((q) => q.source === yr).length;
+          const cnt = allMcq.filter((q) => !isMockQ(q) && q.source === yr).length;
           return `<option value="${escapeHtml(yr)}" ${selectedMcqYear === yr ? 'selected' : ''}>${escapeHtml(yr)} (${cnt} 題)</option>`;
         }),
       ].join('');
@@ -2229,7 +2234,7 @@
                     <span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${subj.badgeBg}">
                       歷屆真題
                     </span>
-                    <span class="text-xs text-inkMuted">共 ${allMcq.filter((q) => q.source !== '模擬試題').length} 題</span>
+                    <span class="text-xs text-inkMuted">共 ${allMcq.filter((q) => !isMockQ(q)).length} 題</span>
                   </div>
 
                   <h3 class="text-lg font-bold text-inkPrimary">歷年考古題</h3>
@@ -2411,11 +2416,11 @@
           const yr = state.subjectFilters.mcqYear;
           pool =
             yr === 'all'
-              ? allMcq.filter((q) => q.source !== '模擬試題')
-              : allMcq.filter((q) => q.source === yr);
+              ? allMcq.filter((q) => !isMockQ(q))
+              : allMcq.filter((q) => !isMockQ(q) && q.source === yr);
           modeTitle = yr === 'all' ? '歷年考古題（全部年份）' : `歷年考古題（${yr}）`;
         } else if (mode === 'mock') {
-          pool = allMcq.filter((q) => q.source === '模擬試題');
+          pool = allMcq.filter((q) => isMockQ(q));
           modeTitle = '模擬試題（自建題庫）';
         } else if (mode === 'random50') {
           const shuffled = [...allMcq];
