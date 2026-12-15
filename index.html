@@ -312,7 +312,7 @@
   <div
     id="addQuestionModal"
     class="fixed inset-0 z-40 hidden bg-black/35 backdrop-blur-[1px] items-center justify-center p-4 overflow-y-auto"
-    onclick="handleBackdropClick(event, 'addQuestionModal')"
+    onclick="if (event.target && event.target.id === 'addQuestionModal') cancelAddQuestion()"
   >
     <div class="bg-white border border-subtleBorder rounded-2xl w-full max-w-2xl shadow-modal my-8 overflow-hidden">
       <!-- 頂部標題列：左側小圓點 + 標題，右側關閉叉號 -->
@@ -323,7 +323,7 @@
         </div>
         <button
           type="button"
-          onclick="closeModal('addQuestionModal')"
+          onclick="cancelAddQuestion()"
           class="w-8 h-8 rounded-lg text-inkMuted hover:text-inkPrimary hover:bg-warmHover flex items-center justify-center transition text-base"
           aria-label="關閉視窗"
         >
@@ -402,6 +402,7 @@
           </label>
           <textarea
             id="newQPrompt"
+            oninput="if (pendingQuestions.length) renderPendingQuestions()"
             rows="4"
             required
             placeholder="請輸入完整題幹內容..."
@@ -505,16 +506,33 @@
           ></textarea>
         </div>
 
-        <!-- 底部操作按鈕：右下角「取消」與「儲存題目」 -->
-        <div class="pt-3 border-t border-subtleBorder/80 flex items-center justify-end gap-3">
+        <!-- 已加入清單、還沒存入題庫的題目 -->
+        <div id="pendingQWrap" class="hidden rounded-2xl border border-subtleBorder bg-[#FFF9EC] p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-inkSecondary">已加入清單（還沒存入題庫）</span>
+            <span id="pendingQCount" class="text-xs font-semibold text-inkPrimary"></span>
+          </div>
+          <ol id="pendingQList" class="space-y-1.5"></ol>
+        </div>
+
+        <!-- 底部操作按鈕 -->
+        <div class="pt-3 border-t border-subtleBorder/80 flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
-            onclick="closeModal('addQuestionModal')"
+            onclick="cancelAddQuestion()"
             class="px-5 py-2.5 rounded-xl text-sm font-medium border border-subtleBorder bg-white text-inkSecondary hover:bg-warmHover transition"
           >
             取消
           </button>
           <button
+            type="button"
+            onclick="addQuestionToPending()"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold border border-subtleBorder bg-white text-inkPrimary hover:bg-warmHover transition"
+          >
+            ＋ 加入清單，繼續下一題
+          </button>
+          <button
+            id="saveAllQBtn"
             type="submit"
             class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-morandiSlate text-white hover:bg-[#E0743F] transition"
           >
@@ -3442,6 +3460,8 @@
 
     function openAddQuestionModal(defaultSubjectId = null, defaultType = 'mcq', defaultCategory = 'past') {
       if (!IS_ADMIN) return;
+      pendingQuestions = [];
+      renderPendingQuestions();
       const subjSelect = document.getElementById('newQSubject');
       const catSelect = document.getElementById('newQCategory');
       const typeSelect = document.getElementById('newQType');
@@ -3511,34 +3531,28 @@
       }
     }
 
-    function handleCreateQuestion(event) {
-      event.preventDefault();
-      if (!IS_ADMIN) return;
+    // ====== 新增題目：可以一次加好幾題 ======
+    let pendingQuestions = [];
 
+    // 從表單讀出一題；沒填題目時回傳 null
+    function readQuestionFromForm() {
       const subject = document.getElementById('newQSubject').value;
       const category = document.getElementById('newQCategory').value;
-      const type = 'mcq';
       const rawSource = document.getElementById('newQSource').value.trim();
       const prompt = document.getElementById('newQPrompt').value.trim();
       const explanation = document.getElementById('newQExplanation').value.trim();
-
-      if (!prompt) {
-        showToast('請填寫題目敘述', 'error');
-        return;
-      }
+      if (!prompt) return null;
 
       const isMockCategory = category === 'mock';
       const finalSource = rawSource || (isMockCategory ? '模擬試題' : '113年');
       const tagLabel = isMockCategory
-        ? rawSource && rawSource !== '模擬試題'
-          ? rawSource
-          : '模擬試題'
+        ? rawSource && rawSource !== '模擬試題' ? rawSource : '模擬試題'
         : '歷年考古題';
-
-      const newQuestion = {
+      const checkedRadio = document.querySelector('input[name="mcqCorrectRadio"]:checked');
+      return {
         id: 'q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
         subject,
-        type,
+        type: 'mcq',
         source: isMockCategory && !rawSource ? '模擬試題' : finalSource,
         category,
         tag: tagLabel,
@@ -3546,25 +3560,94 @@
         explanation,
         mastery: 'none',
         note: '',
+        options: {
+          A: document.getElementById('optA').value.trim() || '選項 A',
+          B: document.getElementById('optB').value.trim() || '選項 B',
+          C: document.getElementById('optC').value.trim() || '選項 C',
+          D: document.getElementById('optD').value.trim() || '選項 D',
+        },
+        answer: checkedRadio ? checkedRadio.value : 'A',
       };
+    }
 
-      const optA = document.getElementById('optA').value.trim() || '選項 A';
-      const optB = document.getElementById('optB').value.trim() || '選項 B';
-      const optC = document.getElementById('optC').value.trim() || '選項 C';
-      const optD = document.getElementById('optD').value.trim() || '選項 D';
-      const checkedRadio = document.querySelector('input[name="mcqCorrectRadio"]:checked');
-      const chosenAnswer = checkedRadio ? checkedRadio.value : 'A';
+    // 只清掉題目內容，科目、類別、回次保留，方便連續出題
+    function clearQuestionContentFields() {
+      ['newQPrompt', 'optA', 'optB', 'optC', 'optD', 'newQExplanation'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const radioA = document.querySelector('input[name="mcqCorrectRadio"][value="A"]');
+      if (radioA) radioA.checked = true;
+    }
 
-      newQuestion.options = { A: optA, B: optB, C: optC, D: optD };
-      newQuestion.answer = chosenAnswer;
+    function renderPendingQuestions() {
+      const wrap = document.getElementById('pendingQWrap');
+      const list = document.getElementById('pendingQList');
+      const count = document.getElementById('pendingQCount');
+      const btn = document.getElementById('saveAllQBtn');
+      const n = pendingQuestions.length;
+      if (wrap) wrap.classList.toggle('hidden', n === 0);
+      if (count) count.textContent = `${n} 題`;
+      if (list) {
+        list.innerHTML = pendingQuestions.map((q, i) => `
+          <li class="flex items-start gap-2 rounded-xl bg-white border border-subtleBorder px-3 py-2 text-sm">
+            <span class="text-inkMuted shrink-0">${i + 1}.</span>
+            <span class="flex-1 min-w-0 truncate text-inkPrimary">${escapeHtml(q.prompt)}</span>
+            <span class="shrink-0 text-xs font-semibold text-morandiSage">答 ${escapeHtml(q.answer)}</span>
+            <button type="button" onclick="removePendingQuestion(${i})" class="shrink-0 text-xs font-semibold text-morandiRose hover:underline px-1" title="移除這題">移除</button>
+          </li>`).join('');
+      }
+      if (btn) btn.textContent = n ? `全部存入題庫（${n} 題${document.getElementById('newQPrompt').value.trim() ? '＋目前這題' : ''}）` : '儲存題目';
+    }
 
-      state.questions.unshift(newQuestion);
+    function addQuestionToPending() {
+      if (!IS_ADMIN) return;
+      const q = readQuestionFromForm();
+      if (!q) {
+        showToast('請先填寫題目敘述', 'error');
+        document.getElementById('newQPrompt').focus();
+        return;
+      }
+      pendingQuestions.push(q);
+      clearQuestionContentFields();
+      renderPendingQuestions();
+      showToast(`已加入清單（共 ${pendingQuestions.length} 題），繼續出下一題吧`);
+      const promptEl = document.getElementById('newQPrompt');
+      if (promptEl) { promptEl.focus(); promptEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }
+
+    function removePendingQuestion(i) {
+      pendingQuestions.splice(i, 1);
+      renderPendingQuestions();
+    }
+
+    function cancelAddQuestion() {
+      if (pendingQuestions.length && !confirm(`清單裡還有 ${pendingQuestions.length} 題沒存入題庫，確定要放棄嗎？`)) return;
+      pendingQuestions = [];
+      renderPendingQuestions();
+      closeModal('addQuestionModal');
+    }
+
+    function handleCreateQuestion(event) {
+      event.preventDefault();
+      if (!IS_ADMIN) return;
+
+      const current = readQuestionFromForm();
+      const toSave = current ? [...pendingQuestions, current] : [...pendingQuestions];
+      if (!toSave.length) {
+        showToast('請填寫題目敘述', 'error');
+        return;
+      }
+      // 依出題順序放在最前面
+      state.questions.unshift(...toSave);
       saveQuestions();
 
+      pendingQuestions = [];
       document.getElementById('addQuestionForm').reset();
+      renderPendingQuestions();
       closeModal('addQuestionModal');
       renderApp();
-      showToast('已新增題目至題庫');
+      showToast(toSave.length > 1 ? `已新增 ${toSave.length} 題至題庫` : '已新增題目至題庫');
     }
 
     function openBankManagerModal(subjectId = null) {
