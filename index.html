@@ -4168,10 +4168,76 @@
       } else if (state.view === 'mistakes') {
         mainEl.innerHTML = renderMistakeBookView();
       } else {
-        mainEl.innerHTML = renderHomeView();
+        mainEl.innerHTML = seedBannerHTML() + renderHomeView();
       }
     }
     window.renderApp = renderApp;
+
+    /* ===== 準備好的題目包（放在登入口 repo 的 /seeds/），出題者按一下就加進題庫 ===== */
+    const SEED_URLS = ['/seeds/irrigation-law.json'];
+    let choiceSeeds = [];
+    function seedImported(seed) {
+      const prefix = seed.choice && seed.choice.idPrefix;
+      return state.questions.some((q) => q.seedId === seed.id || (prefix && String(q.id || '').startsWith(prefix)));
+    }
+    function pendingChoiceSeeds() {
+      return choiceSeeds.filter((sd) => sd.choice && Array.isArray(sd.questions) && !seedImported(sd));
+    }
+    function seedBannerHTML() {
+      if (!IS_ADMIN) return '';
+      return pendingChoiceSeeds().map((sd) => {
+        const subj = SUBJECTS.find((x) => x.id === sd.choice.subject);
+        return `
+        <div class="bg-white border rounded-2xl shadow-card p-4 mb-5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="font-bold text-inkPrimary">📦 有一份準備好的模擬試題</div>
+            <div class="text-xs text-inkMuted mt-1">${escapeSeed(subj ? subj.title : '')} ‧ 「${escapeSeed(sd.choice.source)}」${sd.questions.length} 題</div>
+          </div>
+          <button type="button" onclick="importChoiceSeed('${escapeSeed(sd.id)}')" class="shrink-0 inline-flex items-center px-4 py-2 rounded-xl bg-morandiSlate text-white text-sm font-semibold">加入題庫</button>
+        </div>`;
+      }).join('');
+    }
+    function escapeSeed(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    window.importChoiceSeed = async function (id) {
+      if (!IS_ADMIN) return;
+      const sd = choiceSeeds.find((x) => x.id === id);
+      if (!sd) return;
+      // 先拿雲端最新題庫，避免用舊資料蓋掉
+      if (typeof window.loadSharedQuestionsFromCloud === 'function') await window.loadSharedQuestionsFromCloud();
+      if (seedImported(sd)) { showToast('這份題目已經加過了'); renderApp(); return; }
+      const c = sd.choice;
+      const subj = SUBJECTS.find((x) => x.id === c.subject);
+      if (!confirm(`要把「${c.source}」${sd.questions.length} 題加到「${subj ? subj.title : ''}」的模擬試題嗎？`)) return;
+      const items = sd.questions.map((q, i) => ({
+        id: c.idPrefix + String(q.n || i + 1).padStart(2, '0'),
+        subject: c.subject,
+        type: 'mcq',
+        source: c.source,
+        category: 'mock',
+        tag: c.source,
+        prompt: q.prompt,
+        options: { A: q.options.A, B: q.options.B, C: q.options.C, D: q.options.D },
+        answer: q.answer,
+        explanation: q.explanation || '',
+        mastery: 'none',
+        note: '',
+        seedId: sd.id,
+      }));
+      state.questions.unshift(...items);
+      saveQuestions();
+      renderApp();
+      showToast(`已加入 ${items.length} 題模擬試題`);
+    };
+    async function loadChoiceSeeds() {
+      const out = [];
+      for (const u of SEED_URLS) {
+        try { const r = await fetch(u, { cache: 'no-store' }); if (r.ok) out.push(await r.json()); } catch (e) { /* 沒有就算了 */ }
+      }
+      choiceSeeds = out;
+      if (IS_ADMIN && state.view === 'home') renderApp();
+    }
 
     window.addEventListener('DOMContentLoaded', () => {
       applyRolePermissionsUI();
@@ -4182,6 +4248,7 @@
         // 忽略在特殊沙盒環境中可能的 replaceState 限制
       }
       renderApp();
+      loadChoiceSeeds();
     });
   </script>
 </body>
