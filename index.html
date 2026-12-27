@@ -776,76 +776,95 @@
       }
     }
 
-    async function syncUserDataFromCloud(user) {
-      if (!user || !window.state) return;
+    // ===== 雲端同步：錯題簿與測驗紀錄 =====
+    // OWNER：本機資料屬於哪個帳號；DIRTY：本機有哪些改動還沒存上雲端
+    const SYNC_OWNER_KEY = 'quiz_system_sync_owner_v1';
+    let cloudReady = false; // 讀到雲端資料之前，不可以寫回雲端，否則會蓋掉雲端紀錄
+    let syncing = false;
+    let lastSyncAt = 0;
+
+    function userDocRef(user, name) {
+      return doc(db, 'users', user.uid, 'choice_questions', name);
+    }
+
+    async function pushListToCloud(name, items) {
+      const user = currentCloudUser;
+      if (!user || !cloudReady) return;
+      const version = window.getSyncVersion(name);
       try {
-        const mistakesRef = doc(db, 'users', user.uid, 'choice_questions', 'mistakes');
-        const historyRef = doc(db, 'users', user.uid, 'choice_questions', 'history');
+        await setDoc(userDocRef(user, name), {
+          items: Array.isArray(items) ? items : [],
+          updatedAt: new Date().toISOString(),
+        });
+        window.clearSyncDirty(name, version);
+      } catch (err) {
+        console.error(`同步 ${name} 至雲端失敗：`, err);
+        if (typeof window.showToast === 'function') {
+          window.showToast('雲端儲存失敗，紀錄先保留在這台裝置', 'error');
+        }
+      }
+    }
 
+    async function syncUserDataFromCloud(user) {
+      if (!user || !window.state || syncing) return;
+      syncing = true;
+      try {
         const [mistakesSnap, historySnap] = await Promise.all([
-          getDoc(mistakesRef),
-          getDoc(historyRef),
+          getDoc(userDocRef(user, 'mistakes')),
+          getDoc(userDocRef(user, 'history')),
         ]);
+        if (!currentCloudUser || currentCloudUser.uid !== user.uid) return;
 
-        // 同步錯題簿：若雲端有資料則拉取，若雲端為空則上傳目前本機進度
-        if (mistakesSnap.exists() && Array.isArray(mistakesSnap.data()?.items)) {
-          window.state.mistakes = mistakesSnap.data().items;
-          localStorage.setItem(window.STORAGE_KEYS.MISTAKES, JSON.stringify(window.state.mistakes));
-        } else if (Array.isArray(window.state.mistakes) && window.state.mistakes.length > 0) {
-          await setDoc(mistakesRef, {
-            items: window.state.mistakes,
-            updatedAt: new Date().toISOString(),
-          });
-        }
-
-        // 同步測驗紀錄：若雲端有資料則拉取，若雲端為空則上傳目前本機進度
-        if (historySnap.exists() && Array.isArray(historySnap.data()?.items)) {
-          window.state.history = historySnap.data().items;
-          localStorage.setItem(window.STORAGE_KEYS.HISTORY, JSON.stringify(window.state.history));
-        } else if (Array.isArray(window.state.history) && window.state.history.length > 0) {
-          await setDoc(historyRef, {
-            items: window.state.history,
-            updatedAt: new Date().toISOString(),
-          });
-        }
+        const owner = localStorage.getItem(SYNC_OWNER_KEY);
+        const otherUser = !!owner && owner !== user.uid;
+        const lists = [
+          { name: 'mistakes', snap: mistakesSnap, key: window.STORAGE_KEYS.MISTAKES, merge: window.mergeMistakes },
+          { name: 'history', snap: historySnap, key: window.STORAGE_KEYS.HISTORY, merge: window.mergeHistory },
+        ];
+        const toPush = [];
+        lists.forEach(({ name, snap, key, merge }) => {
+          const cloudItems = snap.exists() && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+          const localItems = Array.isArray(window.state[name]) ? window.state[name] : [];
+          // 沒同步過、或還有沒上傳的改動：兩邊合併；其餘以雲端為準。別人帳號的紀錄不合併進來
+          const needMerge = !otherUser && (!owner || window.isSyncDirty(name));
+          window.state[name] = needMerge ? merge(localItems, cloudItems) : cloudItems;
+          localStorage.setItem(key, JSON.stringify(window.state[name]));
+          if (needMerge && localItems.length > 0) {
+            window.markSyncDirty(name);
+            toPush.push(name);
+          }
+          else window.clearSyncDirty(name, window.getSyncVersion(name));
+        });
+        localStorage.setItem(SYNC_OWNER_KEY, user.uid);
+        cloudReady = true;
+        lastSyncAt = Date.now();
 
         if (typeof window.renderApp === 'function') {
           window.renderApp();
         }
         updateSyncStatusText('已與 Google 雲端同步');
+        await Promise.all(toPush.map((name) => pushListToCloud(name, window.state[name])));
       } catch (err) {
         console.error('從雲端拉取資料失敗：', err);
         if (typeof window.showToast === 'function') {
           window.showToast('雲端同步讀取失敗，目前使用本機紀錄', 'error');
         }
+      } finally {
+        syncing = false;
       }
     }
 
-    window.syncMistakesToCloud = async function (mistakesList) {
-      if (!currentCloudUser) return;
-      try {
-        const mistakesRef = doc(db, 'users', currentCloudUser.uid, 'choice_questions', 'mistakes');
-        await setDoc(mistakesRef, {
-          items: Array.isArray(mistakesList) ? mistakesList : [],
-          updatedAt: new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error('同步錯題簿至雲端失敗：', err);
-      }
-    };
+    window.syncMistakesToCloud = (list) => pushListToCloud('mistakes', list);
+    window.syncHistoryToCloud = (list) => pushListToCloud('history', list);
 
-    window.syncHistoryToCloud = async function (historyList) {
-      if (!currentCloudUser) return;
-      try {
-        const historyRef = doc(db, 'users', currentCloudUser.uid, 'choice_questions', 'history');
-        await setDoc(historyRef, {
-          items: Array.isArray(historyList) ? historyList : [],
-          updatedAt: new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error('同步測驗紀錄至雲端失敗：', err);
-      }
-    };
+    // 切回這個分頁時重新讀雲端，避免用舊資料蓋掉其他裝置的紀錄
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !currentCloudUser) return;
+      if (Date.now() - lastSyncAt < 30000) return;
+      const el = document.activeElement;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      syncUserDataFromCloud(currentCloudUser);
+    });
 
     // 老師端：將共用題庫同步至 Firestore
     window.syncQuestionsToCloud = async function (questionsList) {
@@ -908,6 +927,7 @@
 
     onAuthStateChanged(auth, async (user) => {
       currentCloudUser = user || null;
+      cloudReady = false;
       updateAuthUI(currentCloudUser);
       if (window.setAdminFromUser) window.setAdminFromUser(currentCloudUser);
       if (currentCloudUser) {
@@ -1887,6 +1907,7 @@
     }
 
     function saveMistakes() {
+      window.markSyncDirty('mistakes');
       try {
         localStorage.setItem(STORAGE_KEYS.MISTAKES, JSON.stringify(state.mistakes));
       } catch (err) {
@@ -1898,6 +1919,7 @@
     }
 
     function saveHistory() {
+      window.markSyncDirty('history');
       try {
         localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history));
       } catch (err) {
@@ -1906,6 +1928,153 @@
       if (typeof window.syncHistoryToCloud === 'function') {
         window.syncHistoryToCloud(state.history);
       }
+    }
+
+    // ===== 本機與雲端合併 =====
+    const SYNC_DIRTY_KEY = 'quiz_system_dirty_v1';
+    const syncVersions = { mistakes: 0, history: 0 };
+
+    function readDirty() {
+      try { return JSON.parse(localStorage.getItem(SYNC_DIRTY_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function writeDirty(name, value) {
+      try { localStorage.setItem(SYNC_DIRTY_KEY, JSON.stringify({ ...readDirty(), [name]: value })); } catch (e) {}
+    }
+    window.isSyncDirty = (name) => !!readDirty()[name];
+    window.getSyncVersion = (name) => syncVersions[name];
+    window.markSyncDirty = (name) => { syncVersions[name] += 1; writeDirty(name, true); };
+    // 上傳途中又有新的改動時，不能清掉記號
+    window.clearSyncDirty = (name, version) => { if (syncVersions[name] === version) writeDirty(name, false); };
+
+    // 「2026/12/27 下午03:21」轉成可比較的數字
+    function parseTimestamp(text) {
+      const m = String(text || '').match(/(\d+)\/(\d+)\/(\d+)\D*?(上午|下午)?\s*(\d+):(\d+)/);
+      if (!m) return 0;
+      let hour = Number(m[5]);
+      if (m[4]) hour = (hour % 12) + (m[4] === '下午' ? 12 : 0);
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hour, Number(m[6])).getTime();
+    }
+
+    window.mergeMistakes = function (localItems, cloudItems) {
+      const map = new Map();
+      [...cloudItems, ...localItems].forEach((m) => {
+        if (!m || !m.questionId) return;
+        const prev = map.get(m.questionId);
+        if (!prev) { map.set(m.questionId, m); return; }
+        const newer = parseTimestamp(m.lastAttemptAt) >= parseTimestamp(prev.lastAttemptAt) ? m : prev;
+        const older = newer === m ? prev : m;
+        map.set(m.questionId, {
+          ...newer,
+          wrongCount: Math.max(Number(newer.wrongCount || 1), Number(older.wrongCount || 1)),
+          note: newer.note || older.note || '',
+        });
+      });
+      return Array.from(map.values()).sort(
+        (a, b) => parseTimestamp(b.lastAttemptAt) - parseTimestamp(a.lastAttemptAt)
+      );
+    };
+
+    window.mergeHistory = function (localItems, cloudItems) {
+      const map = new Map();
+      [...cloudItems, ...localItems].forEach((r) => { if (r && r.id) map.set(r.id, r); });
+      const order = (r) => Number(String(r.id).replace('rec-', '')) || parseTimestamp(r.timestamp);
+      return Array.from(map.values()).sort((a, b) => order(b) - order(a));
+    };
+
+    // ===== 作答草稿：寫到一半離開或重新整理，都可以接著寫 =====
+    const DRAFTS_KEY = 'quiz_system_drafts_v1';
+    const MAX_DRAFTS = 5;
+
+    function loadDrafts() {
+      try {
+        const list = JSON.parse(localStorage.getItem(DRAFTS_KEY) || '[]');
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        return [];
+      }
+    }
+    function storeDrafts(list) {
+      try {
+        localStorage.setItem(DRAFTS_KEY, JSON.stringify(list));
+      } catch (err) {
+        console.error('儲存作答草稿失敗：', err);
+      }
+    }
+    function saveQuizDraft() {
+      const qz = state.quiz;
+      if (!qz || qz.submitted || Object.keys(qz.answers).length === 0) return;
+      const draft = {
+        id: qz.draftId,
+        subjectId: qz.subjectId,
+        subjectTitle: qz.subjectTitle,
+        mode: qz.mode,
+        modeTitle: qz.modeTitle,
+        isMistakeDrill: qz.isMistakeDrill,
+        questionIds: qz.questions.map((q) => q.id),
+        answers: qz.answers,
+        currentIndex: qz.currentIndex,
+      };
+      storeDrafts([draft, ...loadDrafts().filter((d) => d.id !== qz.draftId)].slice(0, MAX_DRAFTS));
+    }
+    function removeQuizDraft(draftId) {
+      storeDrafts(loadDrafts().filter((d) => d.id !== draftId));
+    }
+    function resumeQuizDraft(draftId, skipHistory = false) {
+      const draft = loadDrafts().find((d) => d.id === draftId);
+      if (!draft) return false;
+      const byId = new Map(state.questions.map((q) => [q.id, q]));
+      state.mistakes.forEach((m) => {
+        if (!byId.has(m.questionId) && m.snapshot) byId.set(m.questionId, { ...m.snapshot, id: m.questionId });
+      });
+      const questions = draft.questionIds.map((id) => byId.get(id)).filter(Boolean);
+      if (questions.length === 0) {
+        removeQuizDraft(draftId);
+        showToast('這份作答的題目已不在題庫裡', 'error');
+        renderApp();
+        return false;
+      }
+      state.quiz = {
+        draftId: draft.id,
+        subjectId: draft.subjectId,
+        subjectTitle: draft.subjectTitle,
+        mode: draft.mode,
+        modeTitle: draft.modeTitle,
+        isMistakeDrill: draft.isMistakeDrill,
+        questions,
+        answers: { ...draft.answers },
+        currentIndex: Math.min(draft.currentIndex || 0, questions.length - 1),
+        submitted: false,
+        correctCount: 0,
+        score: 0,
+      };
+      state.view = 'quiz';
+      if (!skipHistory) pushViewHistory('quiz', { selectedSubjectId: draft.subjectId, draftId: draft.id });
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`接續上次作答，已答 ${Object.keys(draft.answers).length} 題`);
+      return true;
+    }
+    function discardQuizDraft(draftId) {
+      if (!confirm('確定要捨棄這份寫到一半的作答嗎？')) return;
+      removeQuizDraft(draftId);
+      renderApp();
+      showToast('已捨棄，可以重新開始');
+    }
+    function draftBannerHTML(subjectId = null) {
+      return loadDrafts()
+        .filter((d) => !subjectId || d.subjectId === subjectId)
+        .map((d) => `
+        <div class="bg-white border rounded-2xl shadow-card p-4 mb-5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="font-bold text-inkPrimary">寫到一半：${escapeHtml(d.subjectTitle)}</div>
+            <div class="text-xs text-inkMuted mt-1">${escapeHtml(d.modeTitle)} ‧ 已答 ${Object.keys(d.answers).length} / ${d.questionIds.length} 題</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="discardQuizDraft('${d.id}')" class="px-3.5 py-2 rounded-xl border border-subtleBorder bg-white text-sm font-medium">捨棄</button>
+            <button type="button" onclick="resumeQuizDraft('${d.id}')" class="px-4 py-2 rounded-xl bg-morandiSlate text-white text-sm font-semibold">繼續</button>
+          </div>
+        </div>`)
+        .join('');
     }
 
     function getUnmasteredMistakeCount(subjectId = null) {
@@ -2078,6 +2247,8 @@
         if (state.quiz) {
           state.view = 'quiz';
           renderApp();
+        } else if (target.draftId && loadDrafts().some((d) => d.id === target.draftId)) {
+          resumeQuizDraft(target.draftId, true);
         } else {
           navigateSubject(target.selectedSubjectId || state.selectedSubjectId || 'civics_law', true);
         }
@@ -2573,7 +2744,16 @@
         return;
       }
 
+      // 同一份考古題或模擬試題寫到一半，就接著寫；隨機出題與錯題重練每次題目不同，另開一份
+      if (mode === 'past' || mode === 'mock') {
+        const unfinished = loadDrafts().find(
+          (d) => d.mode === mode && d.subjectId === subjectId && d.modeTitle === modeTitle
+        );
+        if (unfinished && resumeQuizDraft(unfinished.id)) return;
+      }
+
       state.quiz = {
+        draftId: 'draft-' + Date.now(),
         subjectId: subjectId === 'all' ? (pool[0]?.subject || 'civics_law') : subjectId,
         subjectTitle: isMistakeDrill ? '錯題重練' : getSubjectById(subjectId).title,
         mode,
@@ -2587,7 +2767,7 @@
         score: 0,
       };
       state.view = 'quiz';
-      pushViewHistory('quiz', { selectedSubjectId: state.quiz.subjectId });
+      pushViewHistory('quiz', { selectedSubjectId: state.quiz.subjectId, draftId: state.quiz.draftId });
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -2597,6 +2777,7 @@
     function selectQuizOption(questionId, optionKey) {
       if (!state.quiz || state.quiz.submitted) return;
       state.quiz.answers[questionId] = optionKey;
+      saveQuizDraft();
       renderApp();
 
       if (autoNextTimer) {
@@ -2608,6 +2789,7 @@
         autoNextTimer = setTimeout(() => {
           if (state.quiz && !state.quiz.submitted && state.quiz.currentIndex < state.quiz.questions.length - 1) {
             state.quiz.currentIndex += 1;
+            saveQuizDraft();
             renderApp();
           }
           autoNextTimer = null;
@@ -2619,6 +2801,7 @@
       if (!state.quiz) return;
       if (index >= 0 && index < state.quiz.questions.length) {
         state.quiz.currentIndex = index;
+        saveQuizDraft();
         renderApp();
       }
     }
@@ -2684,6 +2867,7 @@
       };
       state.history.unshift(record);
       saveHistory();
+      removeQuizDraft(state.quiz.draftId);
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -4194,6 +4378,7 @@
     }
 
     function clearTestHistory() {
+      if (state.history.length > 0 && !confirm('確定要清除全部測驗紀錄嗎？清除後無法復原。')) return;
       state.history = [];
       saveHistory();
       openHistoryModal();
@@ -4220,13 +4405,13 @@
       if (!mainEl) return;
 
       if (state.view === 'subject') {
-        mainEl.innerHTML = renderSubjectDetailView();
+        mainEl.innerHTML = draftBannerHTML(state.selectedSubjectId) + renderSubjectDetailView();
       } else if (state.view === 'quiz') {
         mainEl.innerHTML = renderQuizView();
       } else if (state.view === 'mistakes') {
         mainEl.innerHTML = renderMistakeBookView();
       } else {
-        mainEl.innerHTML = seedBannerHTML() + renderHomeView();
+        mainEl.innerHTML = seedBannerHTML() + draftBannerHTML() + renderHomeView();
       }
     }
     window.renderApp = renderApp;
