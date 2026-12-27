@@ -3216,7 +3216,6 @@
         `
         : '';
 
-      if (qz.submitted && currentQ) maybeAutoExplain(currentQ.id, currentQ.explanation);
       const explanationBlockHtml = qz.submitted
         ? `
           <div class="mt-5 p-4 rounded-xl bg-[#FFF9EC] border border-subtleBorder space-y-2">
@@ -3226,14 +3225,6 @@
               </div>
               <div class="flex items-center gap-3 shrink-0">
               ${IS_ADMIN && state.questions.some((x) => x.id === currentQ.id) ? `<button type="button" onclick="openEditQuestionModal('${currentQ.id}')" class="text-xs font-semibold text-inkSecondary hover:underline">編輯題目</button>` : ''}
-              <button
-                type="button"
-                onclick="requestAiExplanation('${currentQ.id}')"
-                ${aiGeneratingIds[currentQ.id] ? 'disabled' : ''}
-                class="text-xs font-semibold text-[#C4612F] hover:underline disabled:opacity-50"
-              >
-                ${aiGeneratingIds[currentQ.id] ? 'AI 解析中…' : ((currentQ.explanation || '').trim() ? '✨ AI 重新解析' : '✨ AI 解析')}
-              </button>
               <button
                 type="button"
                 onclick="toggleEditExplanation('${currentQ.id}')"
@@ -3246,9 +3237,7 @@
             ${
               state.editingExplanationIds[currentQ.id]
                 ? renderExplanationEditorHtml(currentQ.id, currentQ.explanation || '')
-                : aiGeneratingIds[currentQ.id]
-                  ? `<div class="text-sm sm:text-base text-[#C4612F] leading-relaxed">AI 正在產生解析中...</div>`
-                  : renderExplanationViewerHtml(currentQ.explanation, currentQ.explanationImage, '此題目暫無補充解析，可以按「✨ AI 解析」請 AI 幫忙講解。')
+                : renderExplanationViewerHtml(currentQ.explanation, currentQ.explanationImage, '這題還沒有解析。')
             }
           </div>
         `
@@ -3388,177 +3377,12 @@
       });
     }
 
-    const GEMINI_API_KEY_STORAGE = 'gemini_api_key';
-    const aiGeneratingIds = {};
-    const aiAutoRequestedIds = {};
-
-    function stripMarkdownSymbols(text) {
-      if (!text) return '';
-      return String(text)
-        .replace(/```[\s\S]*?```/g, (block) =>
-          block.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '')
-        )
-        .replace(/`([^`]+)`/g, '$1')
-        .replace(/^#{1,6}\s+/gm, '')
-        .replace(/\*\*([^*]+)\*\*/g, '$1')
-        .replace(/__([^_]+)__/g, '$1')
-        .replace(/\*([^*\n]+)\*/g, '$1')
-        .replace(/_([^_\n]+)_/g, '$1')
-        .replace(/^\s*[-*+]\s+/gm, '・')
-        .replace(/^\s*\d+\.\s+/gm, '')
-        .replace(/^>\s?/gm, '')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-    }
-
-    function getGeminiApiKey() {
-      let key = (localStorage.getItem(GEMINI_API_KEY_STORAGE) || '').trim();
-      if (!key) {
-        const input = window.prompt('請輸入 Gemini API Key（將儲存於本機瀏覽器）：');
-        if (input && input.trim()) {
-          key = input.trim();
-          localStorage.setItem(GEMINI_API_KEY_STORAGE, key);
-        }
-      }
-      return key;
-    }
-
-    function findMistakeTarget(questionId) {
-      const mistakeEntry = state.mistakes.find((item) => item.questionId === questionId) || null;
-      const bankQuestion = state.questions.find((item) => item.id === questionId) || null;
-      const snap = (mistakeEntry && mistakeEntry.snapshot) || bankQuestion || {};
-      const subj = getSubjectById((mistakeEntry && mistakeEntry.subject) || snap.subject || state.selectedSubjectId);
-      return { mistakeEntry, bankQuestion, snap, subj };
-    }
-
-    function buildMistakePrompt(snap, mistakeEntry, subjTitle) {
-      const opts = snap.options || {};
-      const optionsText = ['A', 'B', 'C', 'D']
-        .filter((k) => opts[k] !== undefined)
-        .map((k) => `(${k}) ${opts[k]}`)
-        .join('\n');
-
-      const wrongInfo = mistakeEntry && mistakeEntry.lastWrongAnswer
-        ? `考生上次錯選：${mistakeEntry.lastWrongAnswer}`
-        : '';
-
-      const otherKeys = ['A', 'B', 'C', 'D'].filter((k) => opts[k] !== undefined && k !== String(snap.answer || '').trim());
-      return [
-        `你是台灣國考補習班老師，請幫這道選擇題寫一段「精簡好懂」的解析。`,
-        `【規定】`,
-        `1. 全程使用繁體中文（正體中文），不可出現簡體字。`,
-        `2. 純文字，不要用任何 Markdown 符號（#、*、-、反引號等）。`,
-        `3. 不要打招呼、不要開場白、不要舉生活比喻或講故事，直接講重點。`,
-        `4. 用詞白話，遇到專有名詞用一句話解釋清楚。`,
-        `5. 全部加起來 150 字以內。`,
-        `【格式】固定輸出三段，每段一行：`,
-        `答案：${snap.answer || ''}，因為（一句話說出關鍵觀念或法條）`,
-        `其他選項：${otherKeys.map((k) => `${k} 錯在（幾個字）`).join('；')}`,
-        `記法：（一句好記的口訣）`,
-        ``,
-        `科目：${subjTitle}`,
-        `題目：${snap.prompt || ''}`,
-        optionsText ? `選項：\n${optionsText}` : '',
-        `正確答案：${snap.answer || ''}`,
-        wrongInfo,
-      ]
-        .filter(Boolean)
-        .join('\n');
-    }
-
-    function hasGeminiApiKey() {
-      return Boolean((localStorage.getItem(GEMINI_API_KEY_STORAGE) || '').trim());
-    }
-
-    // 只有已設定 API Key 時才自動產生，避免一打開就跳出輸入視窗
-    function maybeAutoExplain(questionId, explanation) {
-      if (!questionId || (explanation && explanation.trim())) return;
-      if (aiAutoRequestedIds[questionId] || aiGeneratingIds[questionId] || !hasGeminiApiKey()) return;
-      aiAutoRequestedIds[questionId] = true;
-      queueMicrotask(() => autoGenerateMistakeExplanation(questionId));
-    }
-
-    // 按鈕觸發：沒有解析就產生，有解析則重新產生
-    window.requestAiExplanation = function (questionId) {
-      autoGenerateMistakeExplanation(questionId, { force: true });
-    };
-
-    async function autoGenerateMistakeExplanation(questionId, opts = {}) {
-      if (aiGeneratingIds[questionId]) return;
-
-      const { mistakeEntry, bankQuestion, snap: foundSnap, subj } = findMistakeTarget(questionId);
-      const quizQ = state.quiz && Array.isArray(state.quiz.questions)
-        ? state.quiz.questions.find((item) => item.id === questionId)
-        : null;
-      const snap = (foundSnap && foundSnap.prompt) ? foundSnap : (quizQ || {});
-      if (!snap || !snap.prompt) return;
-      if (!opts.force && snap.explanation && snap.explanation.trim()) return;
-
-      const apiKey = getGeminiApiKey();
-      if (!apiKey) {
-        delete aiAutoRequestedIds[questionId];
-        return;
-      }
-
-      aiGeneratingIds[questionId] = true;
-      renderApp();
-
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [{ text: buildMistakePrompt(snap, mistakeEntry, subj.title) }],
-              },
-            ],
-          }),
-        });
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData?.error?.message || `HTTP ${response.status}`);
-        }
-
-        const data = await response.json();
-        const rawText =
-          data?.candidates?.[0]?.content?.parts
-            ?.map((p) => p.text || '')
-            .join('\n') || '';
-
-        const cleanExplanation = stripMarkdownSymbols(rawText);
-        if (!cleanExplanation) {
-          throw new Error('AI 未回傳有效解析內容');
-        }
-
-        if (mistakeEntry) {
-          mistakeEntry.snapshot = {
-            ...(mistakeEntry.snapshot || {}),
-            explanation: cleanExplanation,
-          };
-          saveMistakes();
-        }
-        if (bankQuestion) {
-          bankQuestion.explanation = cleanExplanation;
-          saveQuestions();
-        }
-        if (state.quiz && Array.isArray(state.quiz.questions)) {
-          const quizQ = state.quiz.questions.find((item) => item.id === questionId);
-          if (quizQ) quizQ.explanation = cleanExplanation;
-        }
-
-        delete aiGeneratingIds[questionId];
-        renderApp();
-      } catch (err) {
-        console.error('自動 AI 解析失敗：', err);
-        delete aiGeneratingIds[questionId];
-        delete aiAutoRequestedIds[questionId];
-        renderApp();
-        showToast(`AI 解析失敗：${err.message || '請檢查網路或 API Key'}`, 'error');
-      }
+    // 錯題簿存的是當時的題目；如果那時還沒有解析，就用題庫現在的解析
+    function getMistakeExplanation(m) {
+      const own = ((m.snapshot || {}).explanation || '').trim();
+      if (own) return own;
+      const inBank = state.questions.find((q) => q.id === m.questionId);
+      return (inBank && inBank.explanation) || '';
     }
 
     function renderMistakeBookView() {
@@ -3590,8 +3414,6 @@
                 const subj = getSubjectById(m.subject || snap.subject);
                 const isMcq = (m.type || snap.type) === 'mcq';
                 const isOpen = !!f.openIds[m.questionId];
-
-                if (isOpen) maybeAutoExplain(m.questionId, snap.explanation);
 
                 let optionsPreviewHtml = '';
                 if (isMcq && snap.options) {
@@ -3697,14 +3519,6 @@
                               <div class="flex items-center gap-3 shrink-0">
                               <button
                                 type="button"
-                                onclick="requestAiExplanation('${escapeHtml(m.questionId)}')"
-                                ${aiGeneratingIds[m.questionId] ? 'disabled' : ''}
-                                class="text-xs font-semibold text-[#C4612F] hover:underline disabled:opacity-50"
-                              >
-                                ${aiGeneratingIds[m.questionId] ? 'AI 解析中…' : ((snap.explanation || '').trim() ? '✨ AI 重新解析' : '✨ AI 解析')}
-                              </button>
-                              <button
-                                type="button"
                                 onclick="toggleEditExplanation('${escapeHtml(m.questionId)}')"
                                 class="text-xs font-semibold ${subj.linkColor} hover:underline"
                               >
@@ -3714,10 +3528,8 @@
                             </div>
                             ${
                               state.editingExplanationIds[m.questionId]
-                                ? renderExplanationEditorHtml(m.questionId, snap.explanation || '')
-                                : aiGeneratingIds[m.questionId]
-                                  ? `<div class="text-sm sm:text-base text-morandiSlate leading-relaxed">AI 正在產生解析中...</div>`
-                                  : renderExplanationViewerHtml(snap.explanation, snap.explanationImage, '目前尚無參考解析，可以按「✨ AI 解析」請 AI 幫忙講解。')
+                                ? renderExplanationEditorHtml(m.questionId, getMistakeExplanation(m))
+                                : renderExplanationViewerHtml(getMistakeExplanation(m), snap.explanationImage, '這題還沒有解析。')
                             }
                           </div>
                           <div class="pt-2 border-t border-subtleBorder/80">
@@ -3835,6 +3647,14 @@
       `;
     }
 
+    // 解析的項目符號：行首的「- 」很像負號，顯示時換成橘色圓點；算式裡的減號和負數（- 後面沒有空格）不變
+    function formatBullets(text) {
+      return escapeHtml(text).replace(
+        /^([ \t\u3000]*)[-–—－][ \t\u3000]+(?=\S)/gm,
+        '$1<span style="color:#E0743F;font-weight:700;font-size:1.4em;line-height:1;position:relative;top:.12em">•</span> '
+      );
+    }
+
     function renderExplanationViewerHtml(text, imageSrc, emptyText) {
       const hasText = Boolean(text && text.trim());
       const hasImg = Boolean(imageSrc);
@@ -3843,7 +3663,7 @@
       }
       return `
         <div class="space-y-2.5">
-          ${hasText ? `<div class="text-sm sm:text-base text-inkPrimary leading-relaxed whitespace-pre-line">${escapeHtml(text)}</div>` : ''}
+          ${hasText ? `<div class="text-sm sm:text-base text-inkPrimary leading-relaxed whitespace-pre-line">${formatBullets(text)}</div>` : ''}
           ${hasImg ? `<div class="pt-1"><img src="${imageSrc}" alt="參考解析圖片" class="max-h-72 rounded-xl border border-subtleBorder object-contain bg-white" /></div>` : ''}
         </div>
       `;
