@@ -171,6 +171,22 @@
       header .max-w-6xl { gap: 8px !important; padding-left: 12px !important; padding-right: 12px !important; }
       header .max-w-6xl > div:last-child { gap: 6px !important; }
     }
+    /* 手機：按鈕好按、輸入時 iPhone 不會自動放大畫面 */
+    @media (max-width: 639px) {
+      input, select, textarea { font-size: 16px !important; }
+      #appMain button, [id$="Modal"] button { min-height: 36px; }
+      #appMain button.w-8.h-8 { width: 36px; height: 36px; }
+    }
+    /* 窄螢幕：頂端收起書本圖示，更窄時錯題簿只留圖示和題數 */
+    @media (max-width: 429px) {
+      header .max-w-6xl > button:first-child > div { display: none; }
+      header .max-w-6xl > button:first-child { padding-right: 0 !important; }
+    }
+    @media (max-width: 374px) {
+      .mistake-label { display: none; }
+      header .max-w-6xl { gap: 4px !important; padding-left: 10px !important; padding-right: 10px !important; }
+      header .max-w-6xl > div:last-child { gap: 4px !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen bg-warmBg text-inkPrimary flex flex-col">
@@ -828,6 +844,7 @@
           // 沒同步過、或還有沒上傳的改動：兩邊合併；其餘以雲端為準。別人帳號的紀錄不合併進來
           const needMerge = !otherUser && (!owner || window.isSyncDirty(name));
           window.state[name] = needMerge ? merge(localItems, cloudItems) : cloudItems;
+          if (name === 'mistakes') window.applySeedCorrections(window.state[name].map((m) => m && m.snapshot));
           localStorage.setItem(key, JSON.stringify(window.state[name]));
           if (needMerge && localItems.length > 0) {
             window.markSyncDirty(name);
@@ -889,6 +906,7 @@
           window.state.questions = snap.data().items;
           if (typeof window.fillMissingPresetExplanations === 'function') {
             window.fillMissingPresetExplanations(window.state.questions);
+            window.applySeedCorrections(window.state.questions);
           }
           localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
           if (typeof window.renderApp === 'function') {
@@ -1839,13 +1857,28 @@
     }
     window.fillMissingPresetExplanations = fillMissingPresetExplanations;
 
+    // 已加入雲端的題目包後來改過內容：讀取時把舊版換成新版（跟 /seeds/irrigation-law.json 一致），不動自己改寫過的內容
+    function applySeedCorrections(questions) {
+      (Array.isArray(questions) ? questions : []).forEach((q) => {
+        if (!q || !q.options || (q.prompt || '').trim() !== '依第2條條文，本法之主管機關為何？') return;
+        if (['行政院農業委員會', '農業部'].includes((q.options.D || '').trim())) {
+          q.options = { ...q.options, D: '行政院農業委員會（現為農業部）' };
+        }
+        if ((q.explanation || '').trim() === '條文寫的是行政院農業委員會。112年組織改造後已改制為「農業部」，兩種寫法都要認得。') {
+          q.explanation = '條文文字至今仍寫「行政院農業委員會」，但自112年8月1日起已改制，權責由「農業部」管轄。題目問「依條文」選農委會，問「現在的主管機關」選農業部。';
+        }
+      });
+      return questions;
+    }
+    window.applySeedCorrections = applySeedCorrections;
+
     function loadState() {
       try {
         const savedQ = localStorage.getItem(STORAGE_KEYS.QUESTIONS);
         state.questions = savedQ ? JSON.parse(savedQ) : [];
         if (!Array.isArray(state.questions)) state.questions = [];
 
-        state.questions = state.questions.filter((q) => q && q.type !== 'essay');
+        state.questions = applySeedCorrections(state.questions.filter((q) => q && q.type !== 'essay'));
         const presetList = [
           ...getPresetCivicsQuestions(),
           ...getPresetAgronomyQuestions(),
@@ -1887,6 +1920,7 @@
         state.mistakes = state.mistakes.filter(
           (m) => m && m.type !== 'essay' && m.snapshot?.type !== 'essay'
         );
+        applySeedCorrections(state.mistakes.map((m) => m.snapshot));
         // 錯題簿存的是題目快照，也一併補上內建解析
         const snapshots = state.mistakes
           .map((m) => m.snapshot && { ...m.snapshot, id: m.questionId || m.snapshot.id })
@@ -2273,6 +2307,83 @@
     /* =========================================================================
        5. 首頁視圖渲染
        ========================================================================= */
+    // ===== 弱點分析：每科最近 10 次練習的答對率，不含錯題重練 =====
+    const WEAKNESS_RECENT = 10;
+    const WEAKNESS_MIN_ANSWERED = 10; // 題數太少時不下判斷
+
+    function getWeaknessStats() {
+      return SUBJECTS.map((subj) => {
+        const records = state.history
+          .filter((r) => r.subjectId === subj.id && !r.isMistakeDrill && r.subjectTitle !== '錯題重練')
+          .slice(0, WEAKNESS_RECENT);
+        let correct = 0;
+        let total = 0;
+        const sources = {};
+        records.forEach((r) => {
+          const answered = Number(r.answeredCount ?? r.totalCount) || 0;
+          correct += Number(r.correctCount) || 0;
+          total += answered;
+          // 舊紀錄沒有各年度的答對數，從名稱「歷年考古題（115年）」判斷
+          const label = (String(r.modeLabel || '').match(/（(\d+年)）/) || [])[1];
+          const parts = r.bySource || (label ? { [label]: { correct: Number(r.correctCount) || 0, total: answered } } : {});
+          Object.entries(parts).forEach(([name, v]) => {
+            sources[name] = sources[name] || { name, correct: 0, total: 0 };
+            sources[name].correct += v.correct;
+            sources[name].total += v.total;
+          });
+        });
+        const ranked = Object.values(sources)
+          .filter((s) => s.total >= WEAKNESS_MIN_ANSWERED)
+          .sort((a, b) => a.correct / a.total - b.correct / b.total);
+        return {
+          subj,
+          correct,
+          total,
+          rate: total > 0 ? Math.round((correct / total) * 100) : null,
+          weakest: ranked.length > 1 && ranked[0].correct < ranked[0].total ? ranked[0] : null,
+        };
+      });
+    }
+
+    function renderWeaknessHtml() {
+      const stats = getWeaknessStats();
+      const practiced = stats.filter((s) => s.total > 0).sort((a, b) => a.correct / a.total - b.correct / b.total);
+      if (practiced.length === 0) return '';
+      const ready = practiced.filter((s) => s.total >= WEAKNESS_MIN_ANSWERED);
+      const weakestId = ready.length > 1 && ready[0].rate < 100 ? ready[0].subj.id : null;
+      const untouched = stats.filter((s) => s.total === 0);
+      return `
+          <section class="bg-cardSurface border border-subtleBorder rounded-2xl shadow-card p-5 sm:p-6 space-y-4">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-inkPrimary">弱點分析</h2>
+              <p class="text-xs text-inkMuted mt-1">每科最近 ${WEAKNESS_RECENT} 次練習的答對率，只算有作答的題目</p>
+            </div>
+            ${practiced
+              .map(
+                (s) => `
+            <div role="button" tabindex="0" class="cursor-pointer" onclick="navigateSubject('${s.subj.id}')"
+              onkeydown="if(event.key==='Enter'){navigateSubject('${s.subj.id}');}">
+              <div class="flex items-center justify-between gap-2 text-sm">
+                <span class="font-bold text-inkPrimary">${escapeHtml(s.subj.title)}${
+                  s.subj.id === weakestId ? ' <span class="text-xs text-morandiRose">最需要加強</span>' : ''
+                }</span>
+                <strong class="shrink-0">${s.rate}%</strong>
+              </div>
+              <div style="height:10px;border-radius:9999px;background:#F1ECE0;overflow:hidden;margin:6px 0">
+                <div style="height:100%;width:${s.rate}%;background:${s.subj.barHex}"></div>
+              </div>
+              <div class="text-xs text-inkSecondary">答對 ${s.correct} / ${s.total} 題${
+                s.weakest
+                  ? ` ‧ 最弱：${escapeHtml(s.weakest.name)}（${Math.round((s.weakest.correct / s.weakest.total) * 100)}%）`
+                  : ''
+              }</div>
+            </div>`
+              )
+              .join('')}
+            ${untouched.length ? `<p class="text-xs text-inkMuted">還沒練習：${untouched.map((s) => escapeHtml(s.subj.title)).join('、')}</p>` : ''}
+          </section>`;
+    }
+
     function renderHomeView() {
       const attemptCount = state.history.length;
 
@@ -2342,6 +2453,8 @@
           <section aria-label="應考科目列表" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             ${subjectCardsHtml}
           </section>
+
+          ${renderWeaknessHtml()}
 
           <section class="bg-cardSurface border border-subtleBorder rounded-2xl accent-rose shadow-card p-5 sm:p-6">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-5">
@@ -2822,14 +2935,33 @@
     function submitQuizSession() {
       if (!state.quiz || state.quiz.submitted) return;
       const total = state.quiz.questions.length;
+      const unanswered = state.quiz.questions.filter((q) => !state.quiz.answers[q.id]).length;
+      if (
+        unanswered > 0 &&
+        !confirm(`還有 ${unanswered} 題沒寫，沒寫的不算分，也不會收進錯題簿。確定要送出嗎？`)
+      ) return;
+      const bySource = {}; // 各年度或章節的答對數，給弱點分析用（只算有作答的）
+      let masteredNow = 0;
       let correct = 0;
       let wrongCollected = 0;
       const nowTs = formatNowTimestamp();
 
       state.quiz.questions.forEach((q) => {
         const chosen = state.quiz.answers[q.id];
+        if (!chosen) return;
+        const source = isMockQ(q) ? mockLabel(q) : q.source || '未分類';
+        bySource[source] = bySource[source] || { correct: 0, total: 0 };
+        bySource[source].total += 1;
         if (chosen === q.answer) {
           correct++;
+          bySource[source].correct += 1;
+          // 錯題重練答對，自動標記已掌握
+          const entry = state.quiz.isMistakeDrill && state.mistakes.find((m) => m.questionId === q.id);
+          if (entry && !entry.mastered) {
+            entry.mastered = true;
+            entry.lastAttemptAt = nowTs;
+            masteredNow++;
+          }
         } else {
           const existingIdx = state.mistakes.findIndex((m) => m.questionId === q.id);
           if (existingIdx !== -1) {
@@ -2837,7 +2969,7 @@
             state.mistakes[existingIdx] = {
               ...prev,
               wrongCount: Number(prev.wrongCount || 1) + 1,
-              lastWrongAnswer: chosen || '未作答',
+              lastWrongAnswer: chosen,
               lastAttemptAt: nowTs,
               mastered: false,
               snapshot: { ...(prev.snapshot || {}), ...q },
@@ -2848,7 +2980,7 @@
               subject: q.subject,
               type: q.type || 'mcq',
               wrongCount: 1,
-              lastWrongAnswer: chosen || '未作答',
+              lastWrongAnswer: chosen,
               lastAttemptAt: nowTs,
               mastered: false,
               note: q.note || '',
@@ -2859,7 +2991,7 @@
         }
       });
 
-      if (wrongCollected > 0) {
+      if (wrongCollected > 0 || masteredNow > 0) {
         saveMistakes();
       }
 
@@ -2867,6 +2999,7 @@
       state.quiz.submitted = true;
       state.quiz.correctCount = correct;
       state.quiz.score = score;
+      state.quiz.masteredNow = masteredNow;
 
       const record = {
         id: 'rec-' + Date.now(),
@@ -2875,6 +3008,9 @@
         modeLabel: state.quiz.modeTitle,
         correctCount: correct,
         totalCount: total,
+        answeredCount: total - unanswered,
+        isMistakeDrill: state.quiz.isMistakeDrill,
+        bySource,
         score,
         timestamp: formatNowTimestamp(),
       };
@@ -2884,7 +3020,11 @@
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
-      if (wrongCollected > 0) {
+      if (state.quiz.isMistakeDrill) {
+        showToast(`重練完成！答對 ${correct} 題，其中 ${masteredNow} 題新標記為已掌握`);
+      } else if (unanswered > 0 && wrongCollected === 0) {
+        showToast(`測驗完成！得分 ${score} 分，有作答的都答對了`);
+      } else if (wrongCollected > 0) {
         showToast(`測驗完成！得分 ${score} 分，已將 ${wrongCollected} 題錯題收錄至錯題簿`);
       } else {
         showToast(`測驗完成！本次得分 ${score} 分（${correct}/${total} 題全對）`);
@@ -2951,7 +3091,9 @@
           let cls = 'bg-white border-subtleBorder text-inkSecondary hover:bg-warmHover';
 
           if (qz.submitted) {
-            if (ans === item.answer) {
+            if (!ans) {
+              cls = 'bg-[#E3D7BD] text-white border-subtleBorder';
+            } else if (ans === item.answer) {
               cls = 'bg-morandiSage text-white border-morandiSage';
             } else {
               cls = 'bg-morandiRose text-white border-morandiRose';
@@ -2984,7 +3126,7 @@
               <h2 class="text-xl sm:text-2xl font-bold text-inkPrimary">
                 本次得分：${qz.score} 分
                 <span class="text-sm font-normal text-inkSecondary ml-1">
-                  （答對 ${qz.correctCount} / ${qz.questions.length} 題）
+                  （答對 ${qz.correctCount} / ${qz.questions.length} 題${qz.isMistakeDrill ? `，${qz.masteredNow} 題新標記為已掌握` : ''}）
                 </span>
               </h2>
             </div>
@@ -3146,6 +3288,17 @@
     /* =========================================================================
        7B. 完整「錯題簿」視圖渲染與互動操作
        ========================================================================= */
+    // 重畫後把游標放回搜尋框，才能連續輸入（中文選字時不重畫）
+    function updateMistakeKeyword(input) {
+      const caret = input.selectionStart;
+      state.mistakeFilters.keyword = input.value;
+      renderApp();
+      const next = document.getElementById('mistakeKeyword');
+      if (!next) return;
+      next.focus();
+      next.setSelectionRange(caret, caret);
+    }
+
     function getFilteredMistakes() {
       const f = state.mistakeFilters;
       const kw = (f.keyword || '').trim().toLowerCase();
@@ -3522,7 +3675,7 @@
           : `
             <div class="bg-cardSurface border border-subtleBorder rounded-2xl p-10 text-center space-y-2">
               <p class="text-sm font-semibold text-inkSecondary">目前篩選條件下沒有錯題紀錄</p>
-              <p class="text-xs text-inkMuted">測驗時答錯的選擇題，會自動收錄至此。</p>
+              <p class="text-xs text-inkMuted">測驗和每週一練答錯的選擇題，會自動收錄至此；重練答對就會標記已掌握。</p>
             </div>
           `;
 
@@ -3601,7 +3754,9 @@
             <input
               type="text"
               value="${escapeHtml(f.keyword || '')}"
-              oninput="state.mistakeFilters.keyword=this.value;renderApp();"
+              id="mistakeKeyword"
+              oninput="if(!event.isComposing)updateMistakeKeyword(this)"
+              oncompositionend="updateMistakeKeyword(this)"
               placeholder="搜尋錯題關鍵字..."
               class="rounded-xl border border-subtleBorder bg-white px-3 py-2 text-xs sm:text-sm text-inkPrimary focus:outline-none focus:border-morandiSlate"
             />
@@ -4350,6 +4505,7 @@
 
     function clearAllQuestionsBank() {
       if (!IS_ADMIN) return;
+      if (!confirm('確定要清空全部題庫嗎？雲端共用題庫也會一起清空，無法復原。')) return;
       state.questions = [];
       saveQuestions();
       renderBankManagerList();
@@ -4504,6 +4660,7 @@
         // 忽略在特殊沙盒環境中可能的 replaceState 限制
       }
       renderApp();
+      if (window.location.hash === '#mistakes') navigateMistakeBook(); // 從每週一練過來
       loadChoiceSeeds();
     });
   </script>
