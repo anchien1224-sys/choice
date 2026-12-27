@@ -177,9 +177,15 @@
       #appMain button, [id$="Modal"] button { min-height: 36px; }
       #appMain button.w-8.h-8 { width: 36px; height: 36px; }
     }
-    @media (max-width: 359px) {
+    /* 窄螢幕：頂端收起書本圖示，更窄時錯題簿只留圖示和題數 */
+    @media (max-width: 429px) {
+      header .max-w-6xl > button:first-child > div { display: none; }
+      header .max-w-6xl > button:first-child { padding-right: 0 !important; }
+    }
+    @media (max-width: 374px) {
       .mistake-label { display: none; }
-      header .max-w-6xl > button:first-child { gap: 6px !important; padding-right: 0 !important; }
+      header .max-w-6xl { gap: 4px !important; padding-left: 10px !important; padding-right: 10px !important; }
+      header .max-w-6xl > div:last-child { gap: 4px !important; }
     }
   </style>
 </head>
@@ -838,6 +844,7 @@
           // 沒同步過、或還有沒上傳的改動：兩邊合併；其餘以雲端為準。別人帳號的紀錄不合併進來
           const needMerge = !otherUser && (!owner || window.isSyncDirty(name));
           window.state[name] = needMerge ? merge(localItems, cloudItems) : cloudItems;
+          if (name === 'mistakes') window.applySeedCorrections(window.state[name].map((m) => m && m.snapshot));
           localStorage.setItem(key, JSON.stringify(window.state[name]));
           if (needMerge && localItems.length > 0) {
             window.markSyncDirty(name);
@@ -899,6 +906,7 @@
           window.state.questions = snap.data().items;
           if (typeof window.fillMissingPresetExplanations === 'function') {
             window.fillMissingPresetExplanations(window.state.questions);
+            window.applySeedCorrections(window.state.questions);
           }
           localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
           if (typeof window.renderApp === 'function') {
@@ -1849,13 +1857,28 @@
     }
     window.fillMissingPresetExplanations = fillMissingPresetExplanations;
 
+    // 已加入雲端的題目包後來改過內容：讀取時把舊版換成新版（跟 /seeds/irrigation-law.json 一致），不動自己改寫過的內容
+    function applySeedCorrections(questions) {
+      (Array.isArray(questions) ? questions : []).forEach((q) => {
+        if (!q || !q.options || (q.prompt || '').trim() !== '依第2條條文，本法之主管機關為何？') return;
+        if (['行政院農業委員會', '農業部'].includes((q.options.D || '').trim())) {
+          q.options = { ...q.options, D: '行政院農業委員會（現為農業部）' };
+        }
+        if ((q.explanation || '').trim() === '條文寫的是行政院農業委員會。112年組織改造後已改制為「農業部」，兩種寫法都要認得。') {
+          q.explanation = '條文文字至今仍寫「行政院農業委員會」，但自112年8月1日起已改制，權責由「農業部」管轄。題目問「依條文」選農委會，問「現在的主管機關」選農業部。';
+        }
+      });
+      return questions;
+    }
+    window.applySeedCorrections = applySeedCorrections;
+
     function loadState() {
       try {
         const savedQ = localStorage.getItem(STORAGE_KEYS.QUESTIONS);
         state.questions = savedQ ? JSON.parse(savedQ) : [];
         if (!Array.isArray(state.questions)) state.questions = [];
 
-        state.questions = state.questions.filter((q) => q && q.type !== 'essay');
+        state.questions = applySeedCorrections(state.questions.filter((q) => q && q.type !== 'essay'));
         const presetList = [
           ...getPresetCivicsQuestions(),
           ...getPresetAgronomyQuestions(),
@@ -1897,6 +1920,7 @@
         state.mistakes = state.mistakes.filter(
           (m) => m && m.type !== 'essay' && m.snapshot?.type !== 'essay'
         );
+        applySeedCorrections(state.mistakes.map((m) => m.snapshot));
         // 錯題簿存的是題目快照，也一併補上內建解析
         const snapshots = state.mistakes
           .map((m) => m.snapshot && { ...m.snapshot, id: m.questionId || m.snapshot.id })
