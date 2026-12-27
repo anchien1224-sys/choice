@@ -889,6 +889,7 @@
         const sharedRef = doc(db, 'shared_question_bank', 'questions');
         await setDoc(sharedRef, {
           items: Array.isArray(questionsList) ? questionsList : [],
+          deletedPresetIds: [...window.getDeletedPresets()],
           updatedAt: new Date().toISOString(),
         });
       } catch (err) {
@@ -902,6 +903,7 @@
       try {
         const sharedRef = doc(db, 'shared_question_bank', 'questions');
         const snap = await getDoc(sharedRef);
+        if (snap.exists()) window.rememberDeletedPresets(snap.data()?.deletedPresetIds);
         if (snap.exists() && Array.isArray(snap.data()?.items) && snap.data().items.length > 0) {
           window.state.questions = snap.data().items;
           if (typeof window.appendAddedPresets === 'function') window.appendAddedPresets(window.state.questions);
@@ -1704,7 +1706,7 @@
         ['q-drn-111-mcq-1', '111年', '第 1 題', '水田灌溉的尖峰用水量會發生在下列哪一個時期？', '分蘗期', '收穫期', '整地期', '抽穗期', '3', '答案 C。水田在整地期（整田、浸田）需要短時間內大量灌水使土壤飽和並蓄出田面水，是單位時間用水量最大的尖峰期。'],
         ['q-drn-111-mcq-2', '111年', '第 2 題', '所謂的灌溉率是指下列何者表示方式？', '灌溉面積佔耕地面積的比例', '每秒立方公尺水量所能灌溉的面積', '灌溉水量佔作物總需要水量的百分比', '到達田間的水量佔水源放水量的比例', '2', '答案 B。灌溉率是指每秒 1 立方公尺（1 cms）的水量能灌溉多少公頃，單位為 ha/cms，用來表示用水效率。'],
         ['q-drn-111-mcq-3', '111年', '第 3 題', '下列何者是灌溉期距的計算方式？', '一次灌溉水深÷田間灌溉用水量', '一次灌溉水深÷田間灌溉需水量', '一次有效雨量÷田間灌溉用水量', '一次有效雨量÷田間灌溉需水量', '1', '答案 A。灌溉期距 = 一次灌溉水深 ÷ 每日田間（灌溉）用水量，也就是一次灌溉的水量可以維持幾天。'],
-        ['q-drn-111-mcq-4', '111年', '第 4 題', '為因應農村都市化及氣候變遷導致水文異常，平地農田排水設計標準也隨之轉變，下列何者為現行的標準？', '連續三日內最大降雨量於三日內平均排除', '2至5年頻率日暴雨量，以1日至3日平均排除', '5至10年重現期之日暴雨量，以1日降雨平均排除', '10年重現期距之1日暴雨量以1日排除的平均流量', '4', '答案 D。平地農田排水設計標準的演變，剛好就是四個選項：\n民國 62 年以前：連續三日最大降雨量，三日內平均排除（A）。\n民國 62～74 年：2 至 5 年頻率日暴雨量，1 至 3 日平均排除（B）。\n民國 96～102 年：5 至 10 年重現期，以一日降雨平均排除（C）。\n民國 103 年起：10 年重現期距之 1 日暴雨量，以 1 日排除的平均流量（D），是現行標準。'],
+        ['q-drn-111-mcq-4', '111年', '第 4 題', '為因應農村都市化及氣候變遷導致水文異常，平地農田排水設計標準也隨之轉變，下列何者為現行的標準？', '連續三日內最大降雨量於三日內平均排除', '2至5年頻率日暴雨量，以1日至3日平均排除', '5至10年重現期之日暴雨量，以1日降雨平均排除', '10年重現期距之1日暴雨量以1日排除的平均流量', '4', '答案 D。平地農田排水設計標準的演變，四個選項剛好都出現過：\n民國 62 年以前：連續三日最大降雨量，三日內平均排除（A）。\n民國 62～74 年：2 至 5 年頻率日暴雨量，1 至 3 日平均排除（B）。\n民國 74 年起：農地重劃改採 10 年一次的 1 日暴雨量，1 日排除，農田水利會比照辦理；93～96 年也是 10 年重現期距、1 日排除。\n民國 96～102 年：易淹水地區治理計畫採 5 至 10 年重現期，以一日降雨平均排除（C）。\n民國 103 年起：10 年重現期距之 1 日暴雨量，以 1 日排除的平均流量（D），是現行標準。'],
         ['q-drn-111-mcq-5', '111年', '第 5 題', '輪流灌溉的順序是依照下列哪一項為最大原則？', '由上而下，先左後右', '由上而下，先右後左', '由下而上，先右後左', '由下而上，先左後右', '4', '答案 D（依官方答案）。輪流灌溉一般由下游往上游（由下而上）、先左後右依序供灌，可以減少上游先灌造成的滲漏與退水浪費，也避免下游長期分不到水。'],
         ['q-drn-111-mcq-6', '111年', '第 6 題', '當水源量剛開始發生短缺時，灌溉配水最重要的原則是下列何者？', '將有限的水量，公平合理分配到每一個灌區', '減少大田區的供灌，穩定小田區供灌', '減少滲漏田的供灌，穩定一般田供灌', '減少上游灌區水量，穩定中下游灌區水量', '1', '答案 A。水源開始短缺時，配水最重要的原則是公平合理，把有限水量依面積與需求分配到各灌區，避免上游多用、下游缺水。'],
         ['q-drn-111-mcq-7', '111年', '第 7 題', '田間用水管理任務由水利小組在灌溉工作站之指導下實際操作辦理，由農民自行負責。其中「田間用水管理」指的是下列何者？', '坵塊進水口以下的農區灌溉管理', '中小給水門以下的農區灌溉管理', '支線進水口取水門以下的農區灌溉管理', '幹線進水口制水門以下的農區灌溉管理', '2', '答案 B。田間用水管理指中、小給水門以下的農區灌溉管理，由水利小組在灌溉工作站的指導下實際操作，農民自行負責。\n中小給水門以上的幹、支、分線由管理處（工作站）負責配水。'],
@@ -1825,6 +1827,7 @@
 
     // 已改寫的內建解析舊版原文：存過的解析若和舊版一字不差，就換成新版
     const OUTDATED_PRESET_EXPLANATIONS = new Set([
+      '答案 D。平地農田排水設計標準的演變，剛好就是四個選項：\n民國 62 年以前：連續三日最大降雨量，三日內平均排除（A）。\n民國 62～74 年：2 至 5 年頻率日暴雨量，1 至 3 日平均排除（B）。\n民國 96～102 年：5 至 10 年重現期，以一日降雨平均排除（C）。\n民國 103 年起：10 年重現期距之 1 日暴雨量，以 1 日排除的平均流量（D），是現行標準。',
       '答案 D（依官方答案）。為因應都市化與極端降雨，現行平地農田排水的設計標準提高為：以 10 年重現期距的 1 日暴雨量，在 1 日內排除的平均流量來設計。',
       '答案 C（依官方答案）。噴灌系統要依土壤保水量與作物耗水量，先決定一次灌溉水深與灌溉期距，再推算施灌率、噴頭配置與系統容量，因此灌溉期距是設計的核心參數。',
       '答案 C（依官方答案）。農產品的產地與消費地分離，必須靠運輸創造「地點效用」，才能送到消費者手中。\n運輸、貯藏屬於運銷的基本職能；包裝、集貨屬於準備職能。',
@@ -1879,9 +1882,50 @@
 
     // 後來新增的內建考古題（102 年灌溉排水概要）：雲端題庫還沒有時補上
     function appendAddedPresets(questions) {
-      const ids = new Set(questions.map((q) => q.id));
-      questions.push(...getPresetDrainageQuestions().filter((q) => q.id.startsWith('q-drn-102-') && !ids.has(q.id)));
+      const added = getPresetDrainageQuestions().filter((q) => q.id.startsWith('q-drn-102-'));
+      questions.push(...missingPresets(questions, added));
       return questions;
+    }
+
+    // 出題者刪掉的內建題：記下 id，讀取時不再補回
+    const DELETED_PRESETS_KEY = 'quiz_system_deleted_presets_v1';
+    function getDeletedPresets() {
+      try {
+        const ids = JSON.parse(localStorage.getItem(DELETED_PRESETS_KEY));
+        return new Set(Array.isArray(ids) ? ids : []);
+      } catch (e) {
+        return new Set();
+      }
+    }
+    window.getDeletedPresets = getDeletedPresets;
+
+    function rememberDeletedPresets(ids) {
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      try {
+        localStorage.setItem(DELETED_PRESETS_KEY, JSON.stringify([...new Set([...getDeletedPresets(), ...ids])]));
+      } catch (e) {
+        console.warn('記錄已刪除的內建題失敗：', e);
+      }
+    }
+    window.rememberDeletedPresets = rememberDeletedPresets;
+
+    function getAllPresetQuestions() {
+      return [
+        ...getPresetCivicsQuestions(),
+        ...getPresetAgronomyQuestions(),
+        ...getPresetIrrigationLawQuestions(),
+        ...getPresetDrainageQuestions(),
+      ];
+    }
+
+    // 題庫裡還沒有的內建題：略過刪掉的，以及出題者自己加過同科目、同年度、同題目的
+    function missingPresets(questions, presets) {
+      const ids = new Set(questions.map((q) => q.id));
+      const deleted = getDeletedPresets();
+      const keyOf = (q) => [q.subject, q.source, String(q.prompt || '').replace(/\s+/g, '')].join('|');
+      const presetIds = new Set(getAllPresetQuestions().map((q) => q.id));
+      const own = new Set(questions.filter((q) => !presetIds.has(q.id)).map(keyOf));
+      return presets.filter((q) => !ids.has(q.id) && !deleted.has(q.id) && !own.has(keyOf(q)));
     }
     window.appendAddedPresets = appendAddedPresets;
 
@@ -1907,14 +1951,8 @@
         if (!Array.isArray(state.questions)) state.questions = [];
 
         state.questions = applySeedCorrections(state.questions.filter((q) => q && q.type !== 'essay'));
-        const presetList = [
-          ...getPresetCivicsQuestions(),
-          ...getPresetAgronomyQuestions(),
-          ...getPresetIrrigationLawQuestions(),
-          ...getPresetDrainageQuestions(),
-        ];
-        const existingIds = new Set(state.questions.map((q) => q.id));
-        const toAdd = presetList.filter((q) => !existingIds.has(q.id));
+        const presetList = getAllPresetQuestions();
+        const toAdd = missingPresets(state.questions, presetList);
         const filled = fillMissingPresetExplanations(state.questions, presetList);
         if (toAdd.length > 0) {
           state.questions = [...state.questions, ...toAdd];
@@ -4345,6 +4383,7 @@
       const preview = target ? String(target.prompt || '').slice(0, 30) : '';
       if (!confirm(`確定要刪除這題嗎？刪了就救不回來。\n\n${preview}${preview.length >= 30 ? '…' : ''}`)) return;
       state.questions = state.questions.filter((q) => q.id !== questionId);
+      rememberDeletedPresets([questionId]);
       saveQuestions();
       renderBankManagerList();
       renderApp();
