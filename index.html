@@ -911,7 +911,7 @@
             window.fillMissingPresetExplanations(window.state.questions);
             window.applySeedCorrections(window.state.questions);
           }
-          localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
+          localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.questionsToStore(window.state.questions)));
           if (typeof window.renderApp === 'function') {
             window.renderApp();
           }
@@ -1880,10 +1880,53 @@
     }
     window.fillMissingPresetExplanations = fillMissingPresetExplanations;
 
+    // 題數很多的考古題放在獨立檔案，開網頁時讀取。雲端題庫是單一文件，有 1 MB 上限，
+    // 所以這些題目不存進雲端和本機題庫；出題者改過的才存。
+    const PAST_FILES = ['past-law.json'];
+    let pastFileQuestions = [];
+    async function loadPastFiles() {
+      const loaded = [];
+      for (const url of PAST_FILES) {
+        try {
+          const res = await fetch(url, { cache: 'no-cache' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          loaded.push(...data.questions.map((row) => ({
+            id: row[0],
+            subject: data.subject,
+            type: 'mcq',
+            source: row[1],
+            category: 'past',
+            tag: row[2],
+            prompt: row[3],
+            options: { A: row[4], B: row[5], C: row[6], D: row[7] },
+            answer: row[8],
+            explanation: row[9] || '',
+            mastery: 'none',
+            note: '',
+          })));
+        } catch (err) {
+          console.warn('讀取考古題檔案失敗：', url, err);
+        }
+      }
+      if (loaded.length === 0) return;
+      pastFileQuestions = loaded;
+      state.questions.push(...missingPresets(state.questions, pastFileQuestions).map((q) => ({ ...q })));
+      if (state.view === 'home' || state.view === 'subject') renderApp();
+    }
+
+    function questionsToStore(questions) {
+      const contentOf = (q) => JSON.stringify([q.subject, q.source, q.category, q.tag, q.prompt, q.options && ['A', 'B', 'C', 'D'].map((k) => q.options[k]), q.answer, q.explanation, q.mastery, q.note]);
+      const original = new Map(pastFileQuestions.map((q) => [q.id, contentOf(q)]));
+      return questions.filter((q) => original.get(q.id) !== contentOf(q));
+    }
+    window.questionsToStore = questionsToStore;
+
     // 後來新增的內建考古題（102 年灌溉排水概要）：雲端題庫還沒有時補上
     function appendAddedPresets(questions) {
       const added = getPresetDrainageQuestions().filter((q) => q.id.startsWith('q-drn-102-'));
-      questions.push(...missingPresets(questions, added));
+      // 複製一份，之後改題目才不會動到原始檔案的內容
+      questions.push(...missingPresets(questions, [...added, ...pastFileQuestions]).map((q) => ({ ...q })));
       return questions;
     }
 
@@ -1915,6 +1958,7 @@
         ...getPresetAgronomyQuestions(),
         ...getPresetIrrigationLawQuestions(),
         ...getPresetDrainageQuestions(),
+        ...pastFileQuestions,
       ];
     }
 
@@ -2009,13 +2053,13 @@
 
     function saveQuestions() {
       try {
-        localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(state.questions));
+        localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(questionsToStore(state.questions)));
       } catch (err) {
         console.error('儲存題庫失敗：', err);
         showToast('儲存題庫時發生空間或權限限制', 'error');
       }
       if (IS_ADMIN && typeof window.syncQuestionsToCloud === 'function') {
-        window.syncQuestionsToCloud(state.questions);
+        window.syncQuestionsToCloud(questionsToStore(state.questions));
       }
     }
 
@@ -4541,6 +4585,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       applyRolePermissionsUI();
       loadState();
+      loadPastFiles();
       try {
         window.history.replaceState({ view: 'home', selectedSubjectId: state.selectedSubjectId }, '', window.location.href);
       } catch (err) {
