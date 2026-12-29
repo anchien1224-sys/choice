@@ -911,7 +911,7 @@
             window.fillMissingPresetExplanations(window.state.questions);
             window.applySeedCorrections(window.state.questions);
           }
-          localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.state.questions));
+          localStorage.setItem(window.STORAGE_KEYS.QUESTIONS, JSON.stringify(window.questionsToStore(window.state.questions)));
           if (typeof window.renderApp === 'function') {
             window.renderApp();
           }
@@ -1880,10 +1880,63 @@
     }
     window.fillMissingPresetExplanations = fillMissingPresetExplanations;
 
+    // 題數很多的考古題放在獨立檔案，開網頁時讀取。雲端題庫是單一文件，有 1 MB 上限，
+    // 所以這些題目不存進雲端和本機題庫；出題者改過的才存。
+    const PAST_FILES = ['past-law.json'];
+    let pastFileQuestions = [];
+    async function loadPastFiles() {
+      const loaded = [];
+      for (const url of PAST_FILES) {
+        try {
+          const res = await fetch(url, { cache: 'no-cache' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          loaded.push(...data.questions.map((row) => ({
+            id: row[0],
+            subject: data.subject,
+            type: 'mcq',
+            source: row[1],
+            category: 'past',
+            tag: row[2],
+            prompt: row[3],
+            options: { A: row[4], B: row[5], C: row[6], D: row[7] },
+            answer: row[8],
+            ...(row[10] ? { accept: row[10] } : {}),
+            explanation: row[9] || '',
+            mastery: 'none',
+            note: '',
+          })));
+        } catch (err) {
+          console.warn('讀取考古題檔案失敗：', url, err);
+        }
+      }
+      if (loaded.length === 0) return;
+      pastFileQuestions = loaded;
+      state.questions.push(...missingPresets(state.questions, pastFileQuestions).map((q) => ({ ...q })));
+      if (state.view === 'home' || state.view === 'subject') renderApp();
+    }
+
+    // 官方更正後有兩個以上答案給分的題目，accept 記下全部給分的選項，例如 'BC'
+    function isRightAnswer(q, key) {
+      return key === q.answer || Boolean(key && q.accept && q.accept.includes(key));
+    }
+    function answerLabel(q) {
+      if (!q.accept) return q.answer || '';
+      return q.accept.length === 4 ? '一律給分' : q.accept.split('').join(' 或 ');
+    }
+
+    function questionsToStore(questions) {
+      const contentOf = (q) => JSON.stringify([q.subject, q.source, q.category, q.tag, q.prompt, q.options && ['A', 'B', 'C', 'D'].map((k) => q.options[k]), q.answer, q.accept, q.explanation, q.mastery, q.note]);
+      const original = new Map(pastFileQuestions.map((q) => [q.id, contentOf(q)]));
+      return questions.filter((q) => original.get(q.id) !== contentOf(q));
+    }
+    window.questionsToStore = questionsToStore;
+
     // 後來新增的內建考古題（102 年灌溉排水概要）：雲端題庫還沒有時補上
     function appendAddedPresets(questions) {
       const added = getPresetDrainageQuestions().filter((q) => q.id.startsWith('q-drn-102-'));
-      questions.push(...missingPresets(questions, added));
+      // 複製一份，之後改題目才不會動到原始檔案的內容
+      questions.push(...missingPresets(questions, [...added, ...pastFileQuestions]).map((q) => ({ ...q })));
       return questions;
     }
 
@@ -1915,6 +1968,7 @@
         ...getPresetAgronomyQuestions(),
         ...getPresetIrrigationLawQuestions(),
         ...getPresetDrainageQuestions(),
+        ...pastFileQuestions,
       ];
     }
 
@@ -2009,13 +2063,13 @@
 
     function saveQuestions() {
       try {
-        localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(state.questions));
+        localStorage.setItem(STORAGE_KEYS.QUESTIONS, JSON.stringify(questionsToStore(state.questions)));
       } catch (err) {
         console.error('儲存題庫失敗：', err);
         showToast('儲存題庫時發生空間或權限限制', 'error');
       }
       if (IS_ADMIN && typeof window.syncQuestionsToCloud === 'function') {
-        window.syncQuestionsToCloud(state.questions);
+        window.syncQuestionsToCloud(questionsToStore(state.questions));
       }
     }
 
@@ -3018,7 +3072,7 @@
         const source = isMockQ(q) ? mockLabel(q) : q.source || '未分類';
         bySource[source] = bySource[source] || { correct: 0, total: 0 };
         bySource[source].total += 1;
-        if (chosen === q.answer) {
+        if (isRightAnswer(q, chosen)) {
           correct++;
           bySource[source].correct += 1;
           // 錯題重練答對，自動標記已掌握
@@ -3112,7 +3166,7 @@
         .map((key) => {
           const text = (currentQ.options && currentQ.options[key]) || '';
           const isSelected = userChoice === key;
-          const isCorrectKey = currentQ.answer === key;
+          const isCorrectKey = isRightAnswer(currentQ, key);
 
           let cardStyle = 'bg-white border-subtleBorder hover:bg-[#FFF9EC] text-inkPrimary';
           let badgeStyle = 'bg-[#F6EEDB] text-inkSecondary border-subtleBorder';
@@ -3159,7 +3213,7 @@
           if (qz.submitted) {
             if (!ans) {
               cls = 'bg-[#E3D7BD] text-white border-subtleBorder';
-            } else if (ans === item.answer) {
+            } else if (isRightAnswer(item, ans)) {
               cls = 'bg-morandiSage text-white border-morandiSage';
             } else {
               cls = 'bg-morandiRose text-white border-morandiRose';
@@ -3221,7 +3275,7 @@
           <div class="mt-5 p-4 rounded-xl bg-[#FFF9EC] border border-subtleBorder space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div class="text-xs font-bold text-inkSecondary">
-                參考解析（正確答案：${escapeHtml(currentQ.answer || '')}）
+                參考解析（正確答案：${escapeHtml(answerLabel(currentQ))}）
               </div>
               <div class="flex items-center gap-3 shrink-0">
               ${IS_ADMIN && state.questions.some((x) => x.id === currentQ.id) ? `<button type="button" onclick="openEditQuestionModal('${currentQ.id}')" class="text-xs font-semibold text-inkSecondary hover:underline">編輯題目</button>` : ''}
@@ -3422,7 +3476,7 @@
                       ${['A', 'B', 'C', 'D']
                         .map((k) => {
                           const optText = snap.options[k] || '';
-                          const isAns = snap.answer === k;
+                          const isAns = isRightAnswer(snap, k);
                           const isWrongChosen = m.lastWrongAnswer === k && !isAns;
                           let cls = 'bg-[#FFF9EC] border-subtleBorder text-inkSecondary';
                           if (isAns) {
@@ -3444,7 +3498,7 @@
                   `;
                 }
 
-                const lastAttemptBadge = `上次作答：${escapeHtml(m.lastWrongAnswer || '未作答')}（正解 ${escapeHtml(snap.answer || '-')}） · 錯誤 ${Number(m.wrongCount || 1)} 次`;
+                const lastAttemptBadge = `上次作答：${escapeHtml(m.lastWrongAnswer || '未作答')}（正解 ${escapeHtml(answerLabel(snap) || '-')}） · 錯誤 ${Number(m.wrongCount || 1)} 次`;
 
                 return `
                   <article class="bg-cardSurface border border-subtleBorder rounded-2xl shadow-card overflow-hidden">
@@ -3514,7 +3568,7 @@
                           <div>
                             <div class="flex items-center justify-between gap-2 mb-1">
                               <div class="text-xs font-bold text-inkSecondary">
-                                正確答案與解析${snap.answer ? `（答案：${escapeHtml(snap.answer)}）` : ''}
+                                正確答案與解析${snap.answer ? `（答案：${escapeHtml(answerLabel(snap))}）` : ''}
                               </div>
                               <div class="flex items-center gap-3 shrink-0">
                               <button
@@ -3963,16 +4017,21 @@
       if (idx < 0) return false;
       const keep = state.questions[idx];
       const merged = { ...keep, ...updated, id: keep.id, mastery: keep.mastery, note: keep.note };
+      // 改了正確答案，就不再沿用官方更正的多個答案
+      if (merged.answer !== keep.answer) delete merged.accept;
       state.questions[idx] = merged;
       (state.mistakes || []).forEach((m) => {
         if (m.questionId === questionId) {
           m.snapshot = { ...(m.snapshot || {}), prompt: merged.prompt, options: merged.options, answer: merged.answer, explanation: merged.explanation, source: merged.source, category: merged.category, tag: merged.tag, subject: merged.subject };
+          if (!merged.accept) delete m.snapshot.accept;
           m.subject = merged.subject;
         }
       });
       if (state.quiz && Array.isArray(state.quiz.questions)) {
         state.quiz.questions.forEach((qq, i) => {
-          if (qq.id === questionId) state.quiz.questions[i] = { ...qq, prompt: merged.prompt, options: merged.options, answer: merged.answer, explanation: merged.explanation };
+          if (qq.id !== questionId) return;
+          state.quiz.questions[i] = { ...qq, prompt: merged.prompt, options: merged.options, answer: merged.answer, explanation: merged.explanation };
+          if (!merged.accept) delete state.quiz.questions[i].accept;
         });
       }
       return true;
@@ -4541,6 +4600,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       applyRolePermissionsUI();
       loadState();
+      loadPastFiles();
       try {
         window.history.replaceState({ view: 'home', selectedSubjectId: state.selectedSubjectId }, '', window.location.href);
       } catch (err) {
