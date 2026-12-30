@@ -2303,6 +2303,20 @@
       });
     }
 
+    // 考古題年份標記拆成年份和考試名稱，例如「115年司法五等」；只有年份的是灌溉管理組
+    const HOME_EXAM = '灌溉管理組';
+    function parseExamSource(source) {
+      const m = /^\s*(\d+)\s*年度?\s*(.*)$/.exec(source);
+      return m ? { year: Number(m[1]), exam: m[2].trim() || HOME_EXAM } : { year: 0, exam: '其他' };
+    }
+    // 同一種考試排在一起：灌溉管理組最前面，「其他」最後面，組內由新到舊
+    function compareExamSources(a, b) {
+      const x = parseExamSource(a);
+      const y = parseExamSource(b);
+      const rank = (exam) => (exam === HOME_EXAM ? 0 : exam === '其他' ? 2 : 1);
+      return rank(x.exam) - rank(y.exam) || x.exam.localeCompare(y.exam, 'zh-TW') || y.year - x.year;
+    }
+
     function getYearsForSubject(subjectId, type = null) {
       const set = new Set();
       state.questions.forEach((q) => {
@@ -2312,11 +2326,7 @@
           set.add(q.source);
         }
       });
-      return Array.from(set).sort((a, b) => {
-        const numA = parseInt(a, 10) || 0;
-        const numB = parseInt(b, 10) || 0;
-        return numB - numA;
-      });
+      return Array.from(set).sort(compareExamSources);
     }
 
     /* =========================================================================
@@ -2642,11 +2652,17 @@
           ? allMcq.filter((q) => !isMockQ(q))
           : allMcq.filter((q) => !isMockQ(q) && q.source === selectedMcqYear);
 
+      // 有兩種以上的考試才加分組標題
+      const exams = [...new Set(yearsMcq.map((yr) => parseExamSource(yr).exam))];
+      const yearOption = (yr) => {
+        const cnt = allMcq.filter((q) => !isMockQ(q) && q.source === yr).length;
+        return `<option value="${escapeHtml(yr)}" ${selectedMcqYear === yr ? 'selected' : ''}>${escapeHtml(yr)} (${cnt} 題)</option>`;
+      };
       const yearOptionsHtml = [
         `<option value="all" ${selectedMcqYear === 'all' ? 'selected' : ''}>全部年份 (${allMcq.filter((q) => !isMockQ(q)).length} 題)</option>`,
-        ...yearsMcq.map((yr) => {
-          const cnt = allMcq.filter((q) => !isMockQ(q) && q.source === yr).length;
-          return `<option value="${escapeHtml(yr)}" ${selectedMcqYear === yr ? 'selected' : ''}>${escapeHtml(yr)} (${cnt} 題)</option>`;
+        ...exams.map((exam) => {
+          const options = yearsMcq.filter((yr) => parseExamSource(yr).exam === exam).map(yearOption).join('');
+          return exams.length > 1 ? `<optgroup label="${escapeHtml(exam)}">${options}</optgroup>` : options;
         }),
       ].join('');
 
